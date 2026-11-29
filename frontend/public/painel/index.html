@@ -2212,6 +2212,7 @@ function sSeparacao(ym){
   var acc = n ? (n-erros)/n : null, mAcc = meta('sep_ac', 0.99);
   var inv = noMes('inv', ym), invAcc = inv.length ? sum(inv, function(r){ return r.ok; })/inv.length : null;
   var cur = grp(inv, function(r){ return r.cur; }).map(function(x){ var a = inv.filter(function(r){ return (r.cur||'N/I')===x[0]; }); return [x[0], sum(a, function(r){ return r.ok; })/a.length]; })
+    .filter(function(c){ return !/^(sem curva|n\/i|)$/i.test(String(c[0]||'').trim()); }) // só Curva A, B, C (sem o "Sem curva")
     .sort(function(a,b){ return String(a[0]).localeCompare(String(b[0])); });
   var kp = '<div class="kpis rr-k4">'
     + kpi('navy', n0(n), 'Qtd. pedidos', ymTxt(ym).toLowerCase())
