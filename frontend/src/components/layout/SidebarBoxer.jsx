@@ -1,8 +1,8 @@
 // ============================================================
 // components/layout/SidebarBoxer.jsx — Sidebar nova (em teste, só o dono)
 // ============================================================
-// Mesmo azul e mesmo estilo da sidebar do Boxer WMS: navy #00083b no tema
-// claro (#161a26 no escuro), grupos que abrem e fecham, busca (Ctrl K),
+// Estilo da sidebar do Boxer WMS, na cor da barra do Painel Logístico (#0f172a no tema
+// claro, #080b12 no escuro), grupos que abrem e fecham, busca (Ctrl K),
 // favoritas, usuário no rodapé e botão de recolher (só ícones).
 // Só computador (md+); no celular continua a barra do topo + nav de baixo.
 // ============================================================
@@ -85,7 +85,8 @@ export default function SidebarBoxer({ recolhida, onRecolher, onSair, carrinho }
     return () => window.removeEventListener('keydown', f);
   }, []);
 
-  const fundo = tema === 'claro' ? '#00083b' : '#161a26';
+  // Mesma cor da barra superior do Painel Logístico (29/11/2026): #0f172a no claro, #080b12 no escuro
+  const fundo = tema === 'claro' ? '#0f172a' : '#080b12';
   const base = `group flex items-center gap-2.5 rounded-lg text-[13.5px] transition-colors ${recolhida ? 'justify-center px-0 py-2.5' : 'px-2.5 py-2'}`;
   const corItem = (on) => (on ? 'bg-[rgba(79,110,247,0.2)] text-[#8fa3ff] font-semibold' : 'text-white/70 hover:bg-white/[0.07] hover:text-white');
   const iniciais = String(usuario?.nome || '?').trim().split(/\s+/).filter(Boolean).slice(0, 2).map(x => x[0]).join('').toUpperCase();
