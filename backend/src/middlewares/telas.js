@@ -104,6 +104,8 @@ export const BOTOES = [
   { chave: 'orc_editar_fase',   tela: 'orcamentos', rotas: [['PATCH', /^\/pedidos-orcamento\/\d+\/campos$/]] },
   { chave: 'orc_mover',         tela: 'orcamentos', rotas: [], legado: adminOuOperador }, // checado no moverPedido
   { chave: 'orc_pecas_zen',     tela: 'orcamentos', rotas: [['POST', /^\/pedidos-orcamento\/\d+\/(atualizar-itens-zen|voltar-separacao)$/]] },
+  // Alterar forma de pagamento (faturado) no pedido do Zen: quem o admin escolher no cadastro (padrão: só admin)
+  { chave: 'orc_forma_pagamento', tela: 'orcamentos', rotas: [['POST', /^\/pedidos-orcamento\/\d+\/alterar-forma-pagamento$/]] },
   { chave: 'orc_configurar',    tela: 'orcamentos', rotas: [['POST', /^\/pedidos-orcamento\/config$/], ['GET', /^\/pedidos-orcamento\/pipefy-pipes$/],
     ['POST', /^\/bases(\/importar-pipefy)?$/], ['DELETE', /^\/bases\/\d+$/], ['PATCH', /^\/bases\/registros\/\d+$/]] },
   // Lojinha

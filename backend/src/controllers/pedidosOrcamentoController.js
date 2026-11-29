@@ -15,7 +15,7 @@ import {
 } from '../integrations/pipefyService.js';
 import {
   criarPedidoVendaZen, consultarOrdemSeparacao, finalizarRomaneioZen,
-  retirarPecasRecusadasZen, separarCodigos, excluirPedidoVendaZen, atualizarItensPedidoZen, buscarClienteZen, documentosZen,
+  retirarPecasRecusadasZen, alterarPrazoPedidoZen, separarCodigos, excluirPedidoVendaZen, atualizarItensPedidoZen, buscarClienteZen, documentosZen,
 } from '../integrations/zenPedidoVenda.js';
 import { lerConfigOrcamento, idCampoConfig } from './configOrcamentoController.js';
 import { liberarFaturamentoOrcamento, avisarFaturamentoOrcamento, ehLiberacaoFaturamentoOrc } from './faturamentoOrcamento.js';
@@ -34,7 +34,7 @@ const BASE_SELECT = `
     p.zen_pedido_id, p.zen_ordem_separacao_id, p.zen_erro, p.zen_enviado_em, p.aprovacao,
     p.zen_romaneio_id, p.zen_nota_id, p.zen_cancelado_id, p.zen_cancelado_em, p.zen_venda_numero, p.zen_nf_numero, p.zen_nf_status,
     p.pecas_recusadas, p.recusadas_retiradas_em, p.itens_recusados, p.itens_alterados_em,
-    p.campos_editados, p.pipefy_fase, p.tratativa_card_id,
+    p.campos_editados, p.pipefy_fase, p.tratativa_card_id, to_jsonb(p) ->> 'prazo_pagamento_zen' AS prazo_pagamento_zen,
     (p.tratativa IS NOT NULL) AS tem_tratativa,
     p.created_at, p.atualizado_em,
     u.nome AS criado_por_nome,
@@ -91,6 +91,9 @@ function garantirColunas() {
       // Peças acrescentadas pelo botão "Adicionar peças no Zen" (27/11/2026)
       const ad = await query(`SELECT 1 FROM information_schema.columns WHERE table_name = 'pedidos_orcamento' AND column_name = 'itens_adicionados'`);
       if (ad.rowCount === 0) await query(`ALTER TABLE pedidos_orcamento ADD COLUMN IF NOT EXISTS itens_adicionados JSONB`);
+      // Prazo (forma de pagamento faturada) escolhido no card - botão "Alterar forma de pagamento"
+      const pz = await query(`SELECT 1 FROM information_schema.columns WHERE table_name = 'pedidos_orcamento' AND column_name = 'prazo_pagamento_zen'`);
+      if (pz.rowCount === 0) await query(`ALTER TABLE pedidos_orcamento ADD COLUMN IF NOT EXISTS prazo_pagamento_zen VARCHAR(20)`);
       await garantirTabelaMovimentos();
       // NS de entrada: cards trazidos do Pipefy antes da correção. Desfaz o número do
       // próprio card (usado por engano) e pega o primeiro campo de NS preenchido.
@@ -1501,6 +1504,85 @@ export async function adicionarPecas(req, res, next) {
       detalhes: { texto, pecas: novos, ordem_nova: r.ordemSeparacaoId || null },
     });
     res.json({ sucesso: true, adicionadas: novos, zen_ordem_separacao_id: r.ordemSeparacaoId || null });
+  } catch (err) { next(err); }
+}
+
+// ── Alterar forma de pagamento (28/11/2026) ───────────────────
+// Campo "Forma de pagamento" do card (fase Aguardando aprovação). Quando é faturado
+// ("Faturado 7dd", "Faturamento - 28Dias", "Faturamento 14dd"), o prazo vai para o
+// pedido de venda no Zen (paymentMethods). O Zen só deixa mudar em preparação: o botão
+// desfaz a ordem de separação, volta o pedido, grava o prazo e refaz tudo sozinho
+// (prepara, aprova, nova ordem de separação). O card NÃO muda de fase.
+function prazoDaFormaPagamento(texto) {
+  const t = String(texto || '');
+  if (!/fatur/i.test(t)) return null;
+  const m = t.match(/(\d+)\s*(dd|d\b|dias?)/i) || t.match(/(\d+)/);
+  return m ? String(Number(m[1])) : null;
+}
+
+async function formaPagamentoDoCard(pedido) {
+  const cfg = await lerConfigOrcamento().catch(() => null);
+  const norm = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+  const ed = pedido.campos_editados || {};
+  const pf = Array.isArray(pedido.pipefy_campos) ? pedido.pipefy_campos : [];
+  const texto = (v) => {
+    if (v == null) return '';
+    if (Array.isArray(v)) return v.map(texto).filter(Boolean).join(', ');
+    if (typeof v === 'object') return v.descricao || v.titulo || v.nome || '';
+    const s = String(v).trim();
+    if (s.startsWith('{') || s.startsWith('[')) { try { return texto(JSON.parse(s)); } catch { /* texto */ } }
+    return s;
+  };
+  for (const c of (cfg?.campos || []).filter(x => x.ativo !== false && /^forma de pagamento/.test(norm(x.rotulo)))) {
+    const id = idCampoConfig(c);
+    const v = texto(id in ed ? ed[id] : pf.find(x => x?.id === id)?.valor);
+    if (v) return v;
+  }
+  return '';
+}
+
+// POST /pedidos-orcamento/:id/alterar-forma-pagamento
+export async function alterarFormaPagamento(req, res, next) {
+  try {
+    // Só quem o admin liberou no cadastro (botão "Alterar forma de pagamento no Zen")
+    if (!temBotao(req.usuario, 'orc_forma_pagamento')) return res.status(403).json({ erro: 'Você não tem acesso ao botão "Alterar forma de pagamento".' });
+    await garantirColunas();
+    const pedido = (await query(`SELECT * FROM pedidos_orcamento WHERE id = $1 AND status != 'cancelado'`, [parseInt(req.params.id)])).rows[0];
+    if (!pedido) return res.status(404).json({ erro: 'Pedido não encontrado.' });
+    if (!pedido.zen_pedido_id) return res.status(400).json({ erro: 'Pedido sem pedido de venda no Zen.' });
+    if (pedido.zen_nota_id) return res.status(400).json({ erro: 'Este pedido já tem nota fiscal — não dá mais pra mudar a forma de pagamento.' });
+    const forma = await formaPagamentoDoCard(pedido);
+    if (!forma) return res.status(400).json({ erro: 'Preencha a "Forma de pagamento" no card.' });
+    const prazo = prazoDaFormaPagamento(forma);
+    if (!prazo) return res.status(400).json({ erro: `A forma de pagamento "${forma}" não é faturada — não precisa mudar o pedido no Zen.` });
+
+    let r;
+    try {
+      r = await alterarPrazoPedidoZen(pedido, prazo);
+    } catch (err) {
+      console.error(`❌ ZenERP alterar forma de pagamento #${pedido.id}:`, err.message);
+      await query(`UPDATE pedidos_orcamento SET zen_erro = $1, atualizado_em = NOW() WHERE id = $2`, [err.message.slice(0, 1000), pedido.id]);
+      await registrarMovimento(pedido.id, 'erro_zen', {
+        de: pedido.status, usuario: req.usuario, detalhes: { acao: 'alterar_forma_pagamento', forma, prazo },
+        descricao: `Falha ao alterar a forma de pagamento no Zen: ${err.message.slice(0, 500)}`,
+      });
+      return res.status(502).json({ erro: `Não foi possível alterar a forma de pagamento no ZenERP: ${err.message}` });
+    }
+    await query(
+      `UPDATE pedidos_orcamento
+          SET prazo_pagamento_zen = $1, zen_ordem_separacao_id = COALESCE($2, zen_ordem_separacao_id),
+              zen_romaneio_id = CASE WHEN $3 THEN zen_romaneio_id ELSE NULL END, zen_erro = NULL, atualizado_em = NOW()
+        WHERE id = $4`,
+      [prazo, r.ordemSeparacaoId || null, !!r.semAlteracao, pedido.id]
+    );
+    await registrarMovimento(pedido.id, 'forma_pagamento_alterada', {
+      de: pedido.status, para: pedido.status, usuario: req.usuario,
+      descricao: r.semAlteracao
+        ? `Forma de pagamento "${forma}": o pedido #${pedido.zen_pedido_id} já estava com prazo ${prazo} dias no Zen`
+        : `Forma de pagamento "${forma}" (prazo ${prazo} dias) gravada no pedido #${pedido.zen_pedido_id} — nova ordem de separação #${r.ordemSeparacaoId || '—'}`,
+      detalhes: { forma, prazo, ordem_anterior: r.ordemCancelada || null, ordem_nova: r.ordemSeparacaoId || null },
+    });
+    res.json({ sucesso: true, forma, prazo, sem_alteracao: !!r.semAlteracao, zen_ordem_separacao_id: r.ordemSeparacaoId || null });
   } catch (err) { next(err); }
 }
 

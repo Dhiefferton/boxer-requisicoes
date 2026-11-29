@@ -412,6 +412,30 @@ export function CardPedido({ pedido, abrirAoCarregar = false, onAtualizar, podeE
     finally { setAdicionando(false); }
   }
 
+  // Alterar forma de pagamento (faturado) no pedido do Zen - fase Aguardando aprovação, sem mudar o card de fase
+  const formaPgto = formaPagamentoDoCard(pedido);
+  const prazoPgto = prazoDaForma(formaPgto);
+  const podeAlterarPgto = botoes.forma_pagamento && pedido.status === 'aguardando_aprovacao' && !!pedido.zen_pedido_id && !pedido.zen_nota_id && !!prazoPgto;
+  const pgtoPendente = podeAlterarPgto && String(pedido.prazo_pagamento_zen || '') !== prazoPgto;
+  const [alterandoPgto, setAlterandoPgto] = useState(false);
+  async function alterarFormaPagamento() {
+    if (!confirm(
+      `Gravar a forma de pagamento "${formaPgto}" (prazo ${prazoPgto} dias) no pedido #${pedido.zen_pedido_id} do Zen?\n\n` +
+      'O Zen só aceita mudar o prazo em preparação: a ordem de separação atual é desfeita (as peças voltam pro estoque), ' +
+      'o prazo é gravado e o pedido é preparado, aprovado e ganha uma nova ordem de separação automaticamente. ' +
+      'O card continua em "Aguardando aprovação".'
+    )) return;
+    setAlterandoPgto(true);
+    try {
+      const { data } = await pedidosOrcamentoService.alterarFormaPagamento(pedido.id);
+      alert(data.sem_alteracao
+        ? `O pedido já estava com prazo de ${data.prazo} dias no Zen — nada a mudar.`
+        : `Pronto! Prazo de ${data.prazo} dias gravado no pedido.\nNova ordem de separação: #${data.zen_ordem_separacao_id || '—'}.`);
+      onAtualizar();
+    } catch (err) { alert(err.response?.data?.erro || 'Erro ao alterar a forma de pagamento no Zen.'); onAtualizar(); }
+    finally { setAlterandoPgto(false); }
+  }
+
   const [cancelando, setCancelando] = useState(false);
   const [verHistorico, setVerHistorico] = useState(false);
   // Peças mudaram no Pipefy depois do pedido já estar no Zen
@@ -603,6 +627,10 @@ export function CardPedido({ pedido, abrirAoCarregar = false, onAtualizar, podeE
     acoesZen.push({ id: 'zen', onClick: atualizarItensZen, ocupado: atualizandoItens, alerta: itensAlterados,
       texto: itensAlterados ? 'Atualizar peças no Zen' : 'Peças no Zen', textoOcupado: 'Atualizando no Zen…' });
   }
+  if (podeAlterarPgto) {
+    acoesZen.push({ id: 'forma_pagamento', onClick: alterarFormaPagamento, ocupado: alterandoPgto, alerta: pgtoPendente,
+      texto: 'Alterar forma de pagamento', textoOcupado: 'Alterando no Zen…' });
+  }
   if (podeAdicionar) { // todos os colaboradores
     acoesZen.push({ id: 'adicionar', onClick: adicionarPecas, ocupado: adicionando, alerta: true,
       texto: 'Adicionar peças no Zen', textoOcupado: 'Adicionando no Zen…' });
@@ -737,6 +765,25 @@ const textoRegistro = (v) => {
   if (t.startsWith('{') || t.startsWith('[')) { try { return textoRegistro(JSON.parse(t)); } catch { /* texto */ } }
   return t;
 };
+// Campo "Forma de pagamento" do card e prazo quando é faturado ("Faturamento - 28Dias" -> "28")
+function formaPagamentoDoCard(pedido) {
+  const ed = pedido.campos_editados || {};
+  const pf = Array.isArray(pedido.pipefy_campos) ? pedido.pipefy_campos : [];
+  const norm = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  for (const c of (CONFIG_ORCAMENTO.campos || []).filter(x => x.ativo !== false && /^forma de pagamento/.test(norm(x.rotulo)))) {
+    const id = c.pipefy_campo || `bx_${c.id}`;
+    const v = textoRegistro(id in ed ? ed[id] : pf.find(x => x?.id === id)?.valor);
+    if (v) return v;
+  }
+  return '';
+}
+function prazoDaForma(texto) {
+  const t = String(texto || '');
+  if (!/fatur/i.test(t)) return null;
+  const m = t.match(/(\d+)\s*(dd|d\b|dias?)/i) || t.match(/(\d+)/);
+  return m ? String(Number(m[1])) : null;
+}
+
 // Campos "Adicionar peças no orçamento" (Sim/Não) e "Código das Peças" do card
 function camposAdicionarPecas(pedido) {
   const ed = pedido.campos_editados || {};

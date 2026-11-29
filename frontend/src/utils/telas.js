@@ -99,6 +99,7 @@ export const BOTOES = [
   { chave: 'orc_editar_fase',   tela: 'orcamentos', nome: 'Editar fases anteriores' },
   { chave: 'orc_mover',         tela: 'orcamentos', nome: 'Mover para qualquer coluna (arrastar e colunas restritas)', legado: adminOuOperador },
   { chave: 'orc_pecas_zen',     tela: 'orcamentos', nome: 'Atualizar peças no Zen' },
+  { chave: 'orc_forma_pagamento', tela: 'orcamentos', nome: 'Alterar forma de pagamento no Zen (faturado)' },
   { chave: 'orc_configurar',    tela: 'orcamentos', nome: 'Configurar colunas e campos (engrenagem)' },
   { chave: 'loj_movimentacao',  tela: 'lojinha',    nome: 'Movimentação (relatório)' },
   { chave: 'loj_editar_fase',   tela: 'lojinha',    nome: 'Editar fases anteriores' },

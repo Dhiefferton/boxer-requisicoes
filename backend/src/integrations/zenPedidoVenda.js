@@ -60,6 +60,8 @@ export const PRAZO_ELETRO = process.env.ZEN_PV_PRAZO_ELETRO || '28';
 export const PRAZO_NEXT = process.env.ZEN_PV_PRAZO_NEXT || '14';
 const ehNext = (nome) => /\bnext\b/i.test(String(nome || ''));
 export function prazoDoCliente(pedido, cliente = null) {
+  // Prazo escolhido no card (botão "Alterar forma de pagamento", faturado) vale sobre as regras
+  if (pedido?.prazo_pagamento_zen != null && String(pedido.prazo_pagamento_zen).trim() !== '') return String(pedido.prazo_pagamento_zen).trim();
   if (ehEletroSoldas(pedido)) return PRAZO_ELETRO;
   if (ehNext(pedido?.cliente_nome) || ehNext(cliente?.name) || ehNext(cliente?.fantasyName)) return PRAZO_NEXT;
   return null; // sem regra: usa o padrão
@@ -625,6 +627,43 @@ export async function retirarPecasRecusadasZen(pedido, codigosRecusados) {
     itensRetirados,
     itensAprovados:   aprovados,
   };
+}
+
+// ============================================================
+// Alterar forma de pagamento (prazo) do pedido de venda (28/11/2026)
+// ============================================================
+//   Faturado (ex.: 28 dias) só muda com o pedido em preparação: desfaz a ordem de
+//   separação, volta pra preparação, grava o prazo (properties.paymentMethods) e
+//   criarPedidoVendaZen prepara, aprova e gera a nova ordem de separação.
+export async function alterarPrazoPedidoZen(pedido, prazo) {
+  const saleId = pedido.zen_pedido_id;
+  if (!saleId) throw new Error('Pedido sem pedido de venda no Zen.');
+  let venda = await zen('GET', `/sale/sale/${saleId}`);
+  if (venda.status === 'CANCELED') throw new Error(`Pedido ${saleId} está cancelado no Zen.`);
+  if (String(venda.properties?.paymentMethods ?? '').trim() === String(prazo)) {
+    return { semAlteracao: true, ordemSeparacaoId: venda.pickingOrder?.id || null };
+  }
+  let ordemCancelada = null;
+  if (venda.pickingOrder?.id) {
+    ordemCancelada = venda.pickingOrder.id;
+    await cancelarOrdemSeparacao(saleId, ordemCancelada);
+    venda = await zen('GET', `/sale/sale/${saleId}`);
+  }
+  if (venda.status === 'APPROVED') {
+    await zen('POST', `/sale/saleOpApproveRevert/${saleId}`);
+    venda = await zen('GET', `/sale/sale/${saleId}`);
+  }
+  if (venda.status === 'PREPARED') {
+    await zen('POST', `/sale/saleOpPrepareRevert/${saleId}`);
+    venda = await zen('GET', `/sale/sale/${saleId}`);
+  }
+  if (venda.status !== 'PREPARING') {
+    throw new Error(`Pedido ${saleId} no Zen ficou com status ${venda.status} — não consegui voltar pra preparação.`);
+  }
+  venda.properties = { ...(venda.properties || {}), paymentMethods: String(prazo) };
+  await zen('PUT', '/sale/sale', venda);
+  const novo = await criarPedidoVendaZen({ ...pedido, zen_pedido_id: saleId, prazo_pagamento_zen: String(prazo) });
+  return { zenPedidoId: saleId, ordemSeparacaoId: novo.ordemSeparacaoId, ordemCancelada };
 }
 
 // ============================================================
