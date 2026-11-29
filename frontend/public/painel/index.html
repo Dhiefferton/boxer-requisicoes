@@ -3023,11 +3023,13 @@ APP.register({
       build:function(ctx){ var P = ctx.P, rows = ctx.except('mes'), pm = H.perMonth(rows, function(a){ return [sumF(a, function(r){ return r.rodo; }), sumF(a, function(r){ return r.cam; }), sumF(a, function(r){ return r.red; })]; }); if (!pm.keys.length) return null;
         if (APP.S.yoy) return H.yoyOpt(ctx, pm.keys, pm.vals.map(function(v){ return v[2]; }), { fmt:F.curc, type:'bar', dim:'mes' });
         var any = ctx.anySel('mes'); function it(i, c){ return pm.vals.map(function(v,j){ var on = !any || ctx.isSel('mes', pm.keys[j]); return { value:v[i], _f:['mes', pm.keys[j]], itemStyle:{ color: on ? c : X.dimmed(c), borderRadius:[4,4,0,0] } }; }); }
-        return X.base({ tooltip: Object.assign(X.tooltip(), { formatter:function(arr){ var html = '<b>'+esc(arr[0].axisValue)+'</b>'; arr.forEach(function(a){ html += '<br>'+a.marker+esc(a.seriesName)+': <b>'+F.cur(a.value)+'</b>'; }); return html; } }),
-          grid:{ left:6, right:14, top:24, bottom:36, containLabel:true },
+        var pctEco = pm.vals.map(function(v){ return v[0] ? v[2]/v[0] : null; }); // % de economia = economia ÷ custo que teria no Rodocargo
+        return X.base({ tooltip: Object.assign(X.tooltip(), { formatter:function(arr){ var html = '<b>'+esc(arr[0].axisValue)+'</b>'; arr.forEach(function(a){ html += '<br>'+a.marker+esc(a.seriesName)+': <b>'+F.cur(a.value)+'</b>'+(a.seriesName==='Economia' && pctEco[a.dataIndex]!=null ? ' ('+F.pct(pctEco[a.dataIndex])+')' : ''); }); return html; } }),
+          grid:{ left:6, right:14, top:34, bottom:36, containLabel:true },
           xAxis: X.cat(pm.keys.map(F.ym)), yAxis: X.val(F.curc),
           series:[ { name:'Custo Rodocargo', type:'bar', itemStyle:{ color:P.cat[1] }, data:it(0, P.cat[1]), barMaxWidth:26 }, { name:'Custo caminhão', type:'bar', itemStyle:{ color:P.cat[0] }, data:it(1, P.cat[0]), barMaxWidth:26 },
-            { name:'Economia', type:'line', data:it(2, P.good).map(function(d){ return Object.assign({}, d, { itemStyle:{ color:P.good } }); }), smooth:.25, symbolSize:8, lineStyle:{ width:2.6, color:P.good }, itemStyle:{ color:P.good } } ] }); } },
+            { name:'Economia', type:'line', data:it(2, P.good).map(function(d){ return Object.assign({}, d, { itemStyle:{ color:P.good } }); }), smooth:.25, symbolSize:8, lineStyle:{ width:2.6, color:P.good }, itemStyle:{ color:P.good },
+              label:{ show:true, position:'top', distance:8, fontSize:11, fontWeight:700, color:P.good, backgroundColor:P.surface, borderRadius:4, padding:[2,4], formatter:function(a){ var v = pctEco[a.dataIndex]; return v==null ? '' : F.pct(v); } } } ] }); } },
     { id:'cum', title:'Economia acumulada', sub:'Soma desde o início do período', w:6, h:280,
       build:function(ctx){ var rows = ctx.rows.slice().sort(function(a,b){ return a.d<b.d?-1:1; }); if (!rows.length) return null; var s = 0, P = ctx.P;
         var pts = rows.map(function(r){ s += r.red; return [r.d, Math.round(s)]; });
