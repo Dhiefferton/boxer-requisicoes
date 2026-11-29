@@ -2241,7 +2241,7 @@ function sInsumos(ym){
   var valS = sum(sai, function(r){ return r.val; }), setS = grp(sai, function(r){ return r.set; }, function(r){ return r.val; }).slice(0,4);
   var pp = noMes('pp', ym), topPP = grp(pp, function(r){ return r.fn; }, function(r){ return r.qtd; });
   var rc = noMes('rc', ym);
-  var entrada = caixa('Insumos — Entrada', '<div class="rr-row3">'+mini(brl(sum(ent, function(r){ return r.val; })), 'gasto mensal')+mini(n0(sum(ent, function(r){ return r.qtd; })), 'itens processados')+mini(solE ? solE[0] : '—', 'maior solicitante')+'</div>'
+  var entrada = caixa('Insumos — Entrada', '<div class="rr-row3">'+mini(brl(sum(ent, function(r){ return r.val; })), 'gasto mensal')+mini(n0(sum(ent, function(r){ return r.qtd; })), 'itens processados')+mini(solE ? solE[0] : '—', 'comprador')+'</div>'
     + (topE ? '<div class="rr-nota">Top produtos: '+topE+'</div>' : ''));
   var partes = caixa('Partes e Peças', '<div class="rr-row2">'+mini(n0(uniq(pp, function(r){ return r.cod; })), 'produtos')+mini(n0(sum(pp, function(r){ return r.qtd; })), 'unidades')
     + mini(n0(uniq(pp, function(r){ return r.dep; })), 'departamentos')+mini(n0(uniq(pp, function(r){ return r.fn; })), 'colaboradores')+'</div>'
@@ -2252,8 +2252,9 @@ function sInsumos(ym){
   var saida = caixa('Insumos — Saída', '<div class="rr-row3">'+mini(brl(valS), 'gasto mensal saída')+mini(n0(sum(sai, function(r){ return r.qtd; })), 'itens distribuídos')+mini(n0(uniq(sai, function(r){ return r.set; })), 'setores atendidos')+'</div>'
     + '<div class="rr-pills">'+setS.map(function(x, i){ return '<div style="border-color:'+cores[i]+';color:'+cores[i]+'"><b>'+pct(valS ? x[1]/valS : null)+'</b><span>'+esc(x[0])+'</span></div>'; }).join('')+'</div>');
   var tecs = caixa('Partes e Peças — Uso interno · Top colaboradores', barras(topPP.slice(0,5), null, '#1d4ed8'));
-  return slide(cabecalho('Almoxarifado', 'Insumos & EPIs  ·  Partes e Peças  ·  Importações', ym)
-    + '<div class="rr-g3">'+entrada+partes+imp+'</div><div class="rr-g2">'+saida+tecs+'</div>');
+  // Partes e Peças retiradas deste slide (29/11/2026): ficam só Insumos (entrada e saída) e Importações
+  return slide(cabecalho('Almoxarifado', 'Insumos & EPIs  ·  Importações', ym)
+    + '<div class="rr-g2b2">'+entrada+imp+'</div><div class="rr-g1">'+saida+'</div>');
 }
 function sLogistica(ym){
   var cam = noMes('cam', ym), rodo = sum(cam, function(r){ return r.rodo; }), real = sum(cam, function(r){ return r.cam; }), sav = rodo - real;
@@ -2345,7 +2346,7 @@ var css = ''
 + '.rr-area{ font-size:20px; font-weight:800; letter-spacing:.01em; text-transform:uppercase; color:var(--ink) }.rr-linha{ color:var(--mute); font-size:13px; margin-top:4px }'
 + '.rr-badge{ border:2px solid var(--ink); border-radius:999px; padding:8px 18px; font-weight:650; font-size:14px; white-space:nowrap }'
 + '.rr-k4{ grid-template-columns:repeat(4, minmax(0,1fr)) !important }'
-+ '.rr-g2{ display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-top:14px }.rr-g3{ display:grid; grid-template-columns:1.4fr 1fr 1fr; gap:14px }.rr-g2b{ display:grid; grid-template-columns:1fr 1.3fr; gap:14px; margin-top:14px; align-items:center }'
++ '.rr-g2{ display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-top:14px }.rr-g2b2{ display:grid; grid-template-columns:1.6fr 1fr; gap:14px }.rr-g1{ margin-top:14px }.rr-g3{ display:grid; grid-template-columns:1.4fr 1fr 1fr; gap:14px }.rr-g2b{ display:grid; grid-template-columns:1fr 1.3fr; gap:14px; margin-top:14px; align-items:center }'
 + '.rr-box{ border:1px solid var(--line); border-radius:12px; padding:16px 18px; background:var(--surface) }'
 + '.rr-bt{ font-size:11.5px; font-weight:800; letter-spacing:.12em; text-transform:uppercase; color:#1d4ed8; margin-bottom:12px }'
 + ':root[data-theme="dark"] .rr-bt{ color:#7aa2ff }'
@@ -2383,7 +2384,7 @@ var css = ''
 + 'body.rr-pres .kpis{ gap:1.2vw; margin:0 }body.rr-pres .kpi.kt{ padding:2.6vh 1.6vw }body.rr-pres .kpi .lb{ font-size:max(11px, .85vw); margin-bottom:1.4vh }'
 + 'body.rr-pres .kpi.kt .vl{ font-size:clamp(28px, 2.7vw, 64px); white-space:nowrap }body.rr-pres .kpi .dl{ font-size:max(12px, .95vw); margin-top:1.2vh }body.rr-pres .kpi::before{ width:9vw; height:9vw; top:-3vw; right:-3vw }'
 + 'body.rr-pres .rr-box{ padding:2.4vh 1.5vw; border-radius:14px }body.rr-pres .rr-bt{ font-size:max(12px, .95vw); margin-bottom:2vh }'
-+ 'body.rr-pres .rr-g2, body.rr-pres .rr-g3, body.rr-pres .rr-g2b{ gap:1.2vw }'
++ 'body.rr-pres .rr-g2, body.rr-pres .rr-g3, body.rr-pres .rr-g2b, body.rr-pres .rr-g2b2{ gap:1.2vw }'
 + 'body.rr-pres .rr-mini b{ font-size:clamp(22px, 2vw, 48px) }body.rr-pres .rr-mini span{ font-size:max(12px, .85vw) }body.rr-pres .rr-row2, body.rr-pres .rr-row3{ gap:2vh 1.4vw }'
 + 'body.rr-pres .rr-tiles .rr-mini{ padding:2vh 1.2vw }body.rr-pres .rr-nota{ font-size:max(12px, .9vw) }body.rr-pres .rr-sub{ font-size:max(11px, .8vw); margin:2.2vh 0 1.2vh }'
 + 'body.rr-pres .rr-curvas div{ padding:1.4vh .6vw }body.rr-pres .rr-curvas span{ font-size:max(12px, .85vw) }body.rr-pres .rr-curvas b{ font-size:max(20px, 1.7vw) }'
@@ -2399,7 +2400,7 @@ var css = ''
 + 'body.rr-pres .rr-fim .rr-capa-in{ align-items:center; text-align:center }'
 + 'body.rr-pres .rr-pbar{ display:flex; position:fixed; right:18px; top:16px; z-index:50; gap:6px; align-items:center; background:rgba(15,23,42,.85); color:#fff; border-radius:999px; padding:6px 8px; font-size:12px }'
 + '.rr-pbar button{ background:transparent; border:0; color:#fff; cursor:pointer; padding:4px 10px; font-size:13px; border-radius:999px }.rr-pbar button:hover{ background:rgba(255,255,255,.15) }'
-+ '@media (max-width:1100px){ .rr-g2,.rr-g3,.rr-g2b,.rr-g2c{ grid-template-columns:1fr } .rr-k4{ grid-template-columns:repeat(2, minmax(0,1fr)) !important } }'
++ '@media (max-width:1100px){ .rr-g2,.rr-g3,.rr-g2b,.rr-g2b2,.rr-g2c{ grid-template-columns:1fr } .rr-k4{ grid-template-columns:repeat(2, minmax(0,1fr)) !important } }'
 + '@media print{ .rr-bar0,.rr-pbar{ display:none } .rr-slide{ break-after:page; border:0 } }';
 document.head.appendChild(h('style', { text:css }));
 })();
