@@ -2663,6 +2663,40 @@ function monthTS(ctx, rows, names, catFn, valFn){ return APP.TS.timeSeries(rows,
 function sumF(rows, f){ return U.sum(rows, f); }
 function ratio(a, b){ return b ? a/b : null; }
 
+// ---- Conta frete por UF (frete ÷ valor da nota) — Transportadoras e Correios ----
+// o: { fr(r), nf(r), n(r), nfNome, nNome, csv }
+function contaFreteCards(o){
+  function agg(rows){ var m = new Map(); rows.forEach(function(r){ var k = r.uf; if (!k || k==='N/I') return; var a = m.get(k); if (!a){ a = { fr:0, nf:0, n:0 }; m.set(k, a); } a.fr += o.fr(r); a.nf += o.nf(r); a.n += o.n(r); }); return m; }
+  function semNota(rows){ var z = rows.filter(function(r){ return o.fr(r) > 0 && !(o.nf(r) > 0); }); return { n:z.length, fr:sumF(z, o.fr) }; }
+  var hUF = 540;
+  return [
+    { id:'cf_mes', title:'Conta frete mês a mês', sub:function(ctx){ var z = semNota(ctx.except('mes')); return 'Frete em R$ (barras) e conta frete em % = frete ÷ '+o.nfNome.toLowerCase()+' (linha) — clique num mês para filtrar'+(z.n ? ' · '+F.int(z.n)+' lançamento(s) sem '+o.nfNome.toLowerCase()+' ('+F.cur(z.fr)+' de frete) elevam o %' : ''); }, w:12, h:320,
+      build:function(ctx){ var P = ctx.P, rows = ctx.except('mes'), by = {};
+        rows.forEach(function(r){ var k = r.ym; if (!k) return; var a = by[k] || (by[k] = { fr:0, nf:0 }); a.fr += o.fr(r); a.nf += o.nf(r); });
+        var keys = Object.keys(by).sort(); if (!keys.length) return null;
+        var any = ctx.anySel('mes');
+        var bars = keys.map(function(k){ var on = !any || ctx.isSel('mes', k); return { value:by[k].fr, _f:['mes', k], itemStyle:{ color: on ? P.cat[0] : X.dimmed(P.cat[0]), borderRadius:[4,4,0,0] } }; });
+        var pcts = keys.map(function(k){ return { value:ratio(by[k].fr, by[k].nf), _f:['mes', k] }; });
+        return X.base({ tooltip: Object.assign(X.tooltip(), { trigger:'axis', formatter:function(arr){ var k = keys[arr[0].dataIndex], a = by[k]; return '<b>'+esc(arr[0].axisValue)+'</b><br>Frete: <b>'+F.cur(a.fr)+'</b><br>'+esc(o.nfNome)+': <b>'+F.cur(a.nf)+'</b><br>Conta frete: <b>'+(a.nf ? F.pct(a.fr/a.nf) : '—')+'</b>'; } }),
+          legend:{ top:0, right:4, icon:'circle', itemWidth:9, itemHeight:9, textStyle:{ color:P.ink2, fontSize:11.5 } },
+          grid:{ left:6, right:50, top:40, bottom:6, containLabel:true },
+          xAxis: X.cat(keys.map(F.ym)), yAxis:[ X.val(F.curc), X.val(F.pct, { splitLine:{ show:false } }) ],
+          series:[ { name:'Frete', type:'bar', data:bars, barMaxWidth:34 },
+            { name:'Conta frete', type:'line', yAxisIndex:1, data:pcts, smooth:.2, symbolSize:8, connectNulls:false, lineStyle:{ width:2.5, color:P.cat[1] }, itemStyle:{ color:P.cat[1] },
+              label:{ show:keys.length<=14, position:'top', color:P.ink2, fontSize:10.5, formatter:function(a){ return a.value==null ? '' : F.pct(a.value); } } } ] }); } },
+    { id:'cf_val', title:'Frete em R$ por UF', sub:'Clique num estado para filtrar', w:6, h:hUF,
+      build:function(ctx){ var a = []; agg(ctx.except('uf')).forEach(function(x,k){ a.push([k, x.fr]); }); a.sort(function(p,q){ return q[1]-p[1]; }); if (!a.length) return null;
+        return H.hbar(ctx, { dim:'uf', entries:a, limit:30, fmt:F.cur, name:'Frete', labelW:40, right:96 }); } },
+    { id:'cf_pct', title:'Conta frete em % por UF', sub:'Frete ÷ '+o.nfNome.toLowerCase()+' — clique num estado para filtrar', w:6, h:hUF,
+      build:function(ctx){ var a = []; agg(ctx.except('uf')).forEach(function(x,k){ var v = ratio(x.fr, x.nf); if (v!=null) a.push([k, v]); }); a.sort(function(p,q){ return q[1]-p[1]; }); if (!a.length) return null;
+        return H.hbar(ctx, { dim:'uf', entries:a, limit:30, fmt:F.pct, name:'Conta frete', labelW:40, right:70, color:function(){ return ctx.P.cat[1]; },
+          extra:function(uf){ var x = agg(ctx.except('uf')).get(uf); return x ? '<br>'+F.cur(x.fr)+' ÷ '+F.cur(x.nf) : ''; } }); } },
+    { id:'cf_tbl', kind:'table', title:'Conta frete — detalhe por UF', sub:'Clique nos títulos para ordenar', w:12, csv:o.csv, sort:{ k:'fr', dir:'desc' }, pageSize:30,
+      rows:function(ctx){ var out = []; agg(ctx.rows).forEach(function(x,k){ out.push({ uf:k, fr:x.fr, nf:x.nf, pct:ratio(x.fr, x.nf), n:x.n }); }); return out; },
+      cols:[ { k:'uf', label:'UF' }, { k:'fr', label:'Frete (R$)', r:true, fmt:F.cur }, { k:'nf', label:o.nfNome+' (R$)', r:true, fmt:F.cur }, { k:'pct', label:'Conta frete (%)', r:true, fmt:F.pct }, { k:'n', label:o.nNome, r:true, fmt:F.int } ] }
+  ];
+}
+
 // matriz genérica linha × coluna com clique (define duas dimensões)
 function matrixOpt(ctx, o){
   var P = ctx.P, rows = o.rows, rn = o.rowNames, cn = o.colNames, cnt = {}, den = {}, mx = 0;
@@ -2724,12 +2758,13 @@ APP.register({
     { id:'avgm', title:'Frete médio por envio, por mês', w:6, h:260,
       build:function(ctx){ var rows = ctx.except('mes'), pm = H.perMonth(rows, function(a){ return sumF(a, function(r){ return r.fr; })/a.length; }, 'ym'); if (!pm.keys.length) return null;
         return H.lineByKey(ctx, { dim:'mes', keys:pm.keys, vals:pm.vals, fmt:F.cur, name:'Frete médio', keyFmt:F.ym, scale:true, labels:true }); } },
+  ].concat(contaFreteCards({ fr:function(r){ return r.fr; }, nf:function(r){ return r.nf; }, n:function(){ return 1; }, nfNome:'Valor das notas', nNome:'Envios', csv:'transportadoras-conta-frete-uf' })).concat([
     { id:'sumt', kind:'table', title:'Resumo por transportadora', sub:'Clique nos títulos para ordenar', w:12, csv:'transportadoras-resumo', sort:{ k:'fr', dir:'desc' }, pageSize:12,
       rows:function(ctx){ var out = []; trAgg(ctx.rows, function(r){ return r.tp; }).forEach(function(o,k){ out.push({ tp:k, n:o.n, fr:o.fr, nf:o.nf, pct:ratio(o.fr,o.nf), med:o.fr/o.n }); }); return out; },
       cols:[ { k:'tp', label:'Transportadora' }, { k:'n', label:'Envios', r:true, fmt:F.int }, { k:'fr', label:'Frete', r:true, fmt:F.cur }, { k:'nf', label:'Valor das notas', r:true, fmt:F.cur }, { k:'pct', label:'Frete / NF', r:true, fmt:F.pct }, { k:'med', label:'Frete médio', r:true, fmt:F.cur } ] },
     { id:'tbl', kind:'table', title:'Envios', w:12, csv:'transportadoras-envios', sort:{ k:'ym', dir:'desc' }, rows:function(ctx){ return ctx.rows; },
       cols:[ { k:'ym', label:'Mês', fmt:F.ym }, { k:'tp', label:'Transportadora' }, { k:'uf', label:'UF' }, { k:'fr', label:'Frete', r:true, fmt:F.cur2 }, { k:'nf', label:'Valor da nota', r:true, fmt:F.cur2 }, { k:'pct', label:'Frete / NF', r:true, get:function(r){ return ratio(r.fr, r.nf); }, fmt:F.pct } ] }
-  ]
+  ])
 });
 
 /* ---------------- CORREIOS ---------------- */
@@ -2767,10 +2802,11 @@ APP.register({
       build:function(ctx){ var pm = H.perMonth(ctx.except('mes'), function(a){ return ratio(sumF(a, function(r){ return r.vl; }), sumF(a, function(r){ return r.qt; })); }, 'ym'); if (!pm.keys.length) return null; return H.lineByKey(ctx, { dim:'mes', keys:pm.keys, vals:pm.vals, fmt:F.cur, name:'Custo médio', keyFmt:F.ym, scale:true, labels:true, color:ctx.P.cat[1] }); } },
     { id:'revm', title:'% de reversos por mês', w:6, h:260,
       build:function(ctx){ var pm = H.perMonth(ctx.except('mes'), function(a){ return ratio(sumF(a.filter(function(r){ return /REVERSO|REVERSA/.test(r.sv); }), function(r){ return r.qt; }), sumF(a, function(r){ return r.qt; })); }, 'ym'); if (!pm.keys.length) return null; return H.lineByKey(ctx, { dim:'mes', keys:pm.keys, vals:pm.vals, fmt:F.pct, name:'Reversos', keyFmt:F.ym, scale:true, labels:true, color:ctx.P.cat[4] }); } },
+  ].concat(contaFreteCards({ fr:function(r){ return r.vl; }, nf:function(r){ return r.vd; }, n:function(r){ return r.qt; }, nfNome:'Valor declarado', nNome:'Objetos', csv:'correios-conta-frete-uf' })).concat([
     { id:'sumt', kind:'table', title:'Resumo por estado', w:12, csv:'correios-por-estado', sort:{ k:'vl', dir:'desc' }, pageSize:10,
       rows:function(ctx){ var out = []; coAgg(ctx.rows, function(r){ return r.uf; }).forEach(function(o,k){ out.push({ uf:k, qt:o.qt, vl:o.vl, med:ratio(o.vl,o.qt), vd:o.vd }); }); return out; },
       cols:[ { k:'uf', label:'UF' }, { k:'qt', label:'Objetos', r:true, fmt:F.int }, { k:'vl', label:'Custo', r:true, fmt:F.cur }, { k:'med', label:'Custo médio', r:true, fmt:F.cur2 }, { k:'vd', label:'Valor declarado', r:true, fmt:F.cur } ] }
-  ]
+  ])
 });
 
 /* ---------------- DECLARAÇÃO DE CONTEÚDO ---------------- */
