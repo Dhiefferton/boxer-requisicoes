@@ -416,13 +416,19 @@ body.present .gx{ display:none; }
 .lay-chip{ border:1px solid var(--line); background:var(--surface); border-radius:99px; padding:3px 10px; font-size:12px; }
 .lay-chip:hover{ border-color:var(--accent); }
 .lay-editando .card{ outline:1.5px dashed var(--line-2); outline-offset:-1px; }
-.lay-alca{ cursor:grab; font-size:12.5px; line-height:1; padding:3px 5px; border-radius:7px; color:var(--ink-2); user-select:none; } .lay-alca:hover{ background:var(--surface-2); color:var(--ink); } .lay-alca:active{ cursor:grabbing; }
-.lay-editando .card.lay-arrastando{ opacity:.45; }
-.lay-editando .card.lay-sobre{ outline:2.5px solid var(--accent); }
+.lay-editando .card{ position:relative; cursor:grab; user-select:none; }
+.lay-editando .card.lay-arrastando{ opacity:.35; }
+.lay-editando .card.lay-antes{ box-shadow: inset 0 4px 0 var(--accent), -4px 0 0 var(--accent); }
+.lay-editando .card.lay-depois{ box-shadow: inset 0 -4px 0 var(--accent), 4px 0 0 var(--accent); }
+.lay-capa{ position:absolute; inset:0; z-index:5; border-radius:inherit; }
+.lay-editando .card > .lay-ctl, .lay-editando .card > .card-h{ position:relative; z-index:6; }
+.lay-fantasma{ position:fixed; z-index:9999; pointer-events:none; display:flex; flex-direction:column; gap:2px; max-width:320px; padding:10px 14px; border-radius:10px; background:var(--surface); border:2px solid var(--accent); box-shadow:0 14px 32px rgba(0,0,0,.25); font-size:13px; transform:rotate(1.5deg); }
+.lay-fantasma span{ color:var(--mute); font-size:11.5px; }
+body.lay-segurando, body.lay-segurando *{ cursor:grabbing !important; }
+.lay-dica-card{ margin-right:auto; color:var(--mute); font-size:11.5px; }
 .lay-editando .card-h h3{ cursor:text; border-radius:4px; padding:0 3px; margin-left:-3px; }
 .lay-editando .card-h h3:hover, .lay-editando .card-h h3:focus{ background:var(--surface-2); outline:1px solid var(--line-2); }
 .lay-ctl{ display:flex; gap:4px; align-items:center; margin:-4px -6px 8px; padding:0 0 8px; border-bottom:1px dashed var(--line); }
-.lay-ctl .lay-alca{ margin-right:auto; }
 .lay-ctl select{ font:inherit; font-size:12px; padding:3px 6px; border:1px solid var(--line); border-radius:7px; background:var(--surface); color:var(--ink); }
 .lay-ctl button{ width:26px; height:26px; border:1px solid var(--line); border-radius:7px; background:var(--surface); color:var(--ink-2); font-size:13px; line-height:1; }
 .lay-ctl button:hover{ border-color:var(--accent); color:var(--ink); }
@@ -1320,18 +1326,10 @@ function cardsDe(page, comOcultos){
   });
 }
 APP.cardsDe = cardsDe;
-function moverCard(page, id, alvo){ // troca de lugar com outro card (alvo = id) ou sobe/desce (alvo = -1/+1)
-  layMut(page.id, function(o){
-    var ids = cardsDe(page, true).map(function(c){ return c.id; }), i = ids.indexOf(id), j = typeof alvo==='number' ? i + alvo : ids.indexOf(alvo);
-    var vis = cardsDe(page).map(function(c){ return c.id; });
-    if (typeof alvo==='number'){ var vi = vis.indexOf(id) + alvo; if (vi<0 || vi>=vis.length) return; j = ids.indexOf(vis[vi]); }
-    if (i<0 || j<0 || i===j) return; var t = ids[i]; ids[i] = ids[j]; ids[j] = t; o.ordem = ids;
-  });
-}
 function barraEdicao(page){
   var L = lay(page.id), ocultos = (page.cards||[]).filter(function(c){ return (L.ocultos||{})[c.id]; });
   var bar = h('div', { class:'lay-bar' }, h('b', { text:'Editando os gráficos desta página' }),
-    h('span', { class:'lay-dica', text:'Arraste pela alça ⠿ sobre outro gráfico para trocar de lugar · ↑↓ sobe e desce · clique no título para renomear · ✕ exclui' }));
+    h('span', { class:'lay-dica', text:'Clique e arraste um gráfico para outro lugar · clique no título para renomear · ✕ exclui' }));
   if (ocultos.length){
     var lst = h('span', { class:'lay-oc' }, h('span', { text:'Excluídos:' }));
     ocultos.forEach(function(c){ lst.appendChild(h('button', { type:'button', class:'lay-chip', title:'Voltar com este gráfico', text:'↺ '+(((L.titulos||{})[c.id]) || c.title), onclick:function(){ layMut(page.id, function(o){ delete o.ocultos[c.id]; }); } })); });
@@ -1345,15 +1343,13 @@ function barraEdicao(page){
 var restaurarArmado = 0;
 function confirmarRestaurar(){ if (Date.now() - restaurarArmado < 4000) return true; restaurarArmado = Date.now(); APP.toast('Clique de novo em "Restaurar padrão" para voltar a ordem, os nomes e os gráficos excluídos desta página.', 4000); return false; }
 function controlesEdicao(page, card, el){
-  var box = h('div', { class:'lay-ctl' });
+  var box = h('div', { class:'lay-ctl' }, h('span', { class:'lay-dica-card', text:'Clique e arraste para mudar de lugar' }));
   var sel = h('select', { title:'Largura', onchange:function(){ var v = +sel.value; layMut(page.id, function(o){ (o.larguras = o.larguras || {})[card.id] = v; }); } });
   var larg = LARGURAS.slice(), atual = card.w || 6;
   if (!larg.some(function(l){ return l[0]===atual; })) larg.push([atual, 'Atual']);
   larg.sort(function(x,y){ return x[0]-y[0]; });
   larg.forEach(function(l){ var op = h('option', { value:l[0], text:'Largura: '+l[1] }); if (atual===l[0]) op.selected = true; sel.appendChild(op); });
   box.appendChild(sel);
-  box.appendChild(h('button', { type:'button', title:'Subir', text:'↑', onclick:function(){ moverCard(page, card.id, -1); } }));
-  box.appendChild(h('button', { type:'button', title:'Descer', text:'↓', onclick:function(){ moverCard(page, card.id, 1); } }));
   box.appendChild(h('button', { type:'button', class:'lay-x', title:'Excluir este gráfico da página', text:'✕', onclick:function(){ layMut(page.id, function(o){ (o.ocultos = o.ocultos || {})[card.id] = true; }); } }));
   // título editável
   var h3 = el.querySelector('.card-h h3');
@@ -1361,16 +1357,49 @@ function controlesEdicao(page, card, el){
     h3.addEventListener('keydown', function(e){ if (e.key==='Enter'){ e.preventDefault(); h3.blur(); } if (e.key==='Escape'){ h3.textContent = card.title; h3.blur(); } });
     h3.addEventListener('blur', function(){ var t = h3.textContent.trim(); var orig = Object.getPrototypeOf(card).title || card.title; if (t === card.title) return;
       layMut(page.id, function(o){ o.titulos = o.titulos || {}; if (!t || t === orig) delete o.titulos[card.id]; else o.titulos[card.id] = t.slice(0, 120); }); }); }
-  // arrastar e soltar (troca)
-  // arrasta pela alça (os gráficos seguram o mouse dentro deles)
-  var alca = h('span', { class:'lay-alca', title:'Arraste para trocar de lugar com outro gráfico', text:'⠿ arrastar', draggable:'true' });
-  box.insertBefore(alca, box.firstChild);
-  alca.addEventListener('dragstart', function(e){ e.dataTransfer.setData('text/plain', card.id); e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setDragImage(el, 40, 20); } catch(x){} el.classList.add('lay-arrastando'); });
-  alca.addEventListener('dragend', function(){ el.classList.remove('lay-arrastando'); $$('.lay-sobre').forEach(function(x){ x.classList.remove('lay-sobre'); }); });
-  el.addEventListener('dragover', function(e){ e.preventDefault(); e.dataTransfer.dropEffect = 'move'; el.classList.add('lay-sobre'); });
-  el.addEventListener('dragleave', function(e){ if (!el.contains(e.relatedTarget)) el.classList.remove('lay-sobre'); });
-  el.addEventListener('drop', function(e){ e.preventDefault(); el.classList.remove('lay-sobre'); var de = e.dataTransfer.getData('text/plain'); if (de && de !== card.id) moverCard(page, de, card.id); });
+  // capa por cima do gráfico: na edição o mouse arrasta o card (não mexe no gráfico)
+  el.appendChild(h('div', { class:'lay-capa' }));
+  el.addEventListener('pointerdown', function(e){ iniciarArraste(e, page, card, el); });
   return box;
+}
+// ---- arrastar o card com o mouse (segura e solta onde quiser) ----
+function iniciarArraste(e, page, card, el){
+  if (e.button !== 0 || e.target.closest('select, button, input, [contenteditable="true"]:focus')) return;
+  var x0 = e.clientX, y0 = e.clientY, ativo = false, fantasma = null, alvo = null, antes = true, rolar = 0, ultimoY = y0;
+  function cardSob(x, y){ if (fantasma) fantasma.style.display = 'none'; var t = document.elementFromPoint(x, y); if (fantasma) fantasma.style.display = ''; t = t && t.closest('#grid > .card'); return t && t !== el ? t : null; }
+  function marcar(x, y){
+    $$('.lay-antes, .lay-depois').forEach(function(c){ c.classList.remove('lay-antes', 'lay-depois'); });
+    alvo = cardSob(x, y); if (!alvo) return;
+    var r = alvo.getBoundingClientRect(), mesmaLinha = Math.abs(r.top - el.getBoundingClientRect().top) < 8 && r.width < (alvo.parentNode.clientWidth - 20);
+    antes = mesmaLinha ? x < r.left + r.width/2 : y < r.top + r.height/2;
+    alvo.classList.add(antes ? 'lay-antes' : 'lay-depois');
+  }
+  function mover(ev){
+    ultimoY = ev.clientY;
+    if (!ativo){ if (Math.abs(ev.clientX-x0) + Math.abs(ev.clientY-y0) < 6) return; ativo = true;
+      if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+      fantasma = h('div', { class:'lay-fantasma' }, h('b', { text:card.title }), h('span', { text:'Solte onde quer colocar' }));
+      document.body.appendChild(fantasma); el.classList.add('lay-arrastando'); document.body.classList.add('lay-segurando');
+      rolar = setInterval(function(){ var hgt = window.innerHeight; if (ultimoY < 90) window.scrollBy(0, -18); else if (ultimoY > hgt - 70) window.scrollBy(0, 18); }, 16); }
+    ev.preventDefault();
+    fantasma.style.left = (ev.clientX + 12)+'px'; fantasma.style.top = (ev.clientY + 12)+'px';
+    marcar(ev.clientX, ev.clientY);
+  }
+  function soltar(ev){
+    document.removeEventListener('pointermove', mover); document.removeEventListener('pointerup', soltar); document.removeEventListener('pointercancel', soltar);
+    clearInterval(rolar);
+    if (!ativo) return;
+    if (fantasma) fantasma.remove(); el.classList.remove('lay-arrastando'); document.body.classList.remove('lay-segurando');
+    $$('.lay-antes, .lay-depois').forEach(function(c){ c.classList.remove('lay-antes', 'lay-depois'); });
+    if (ev.type === 'pointercancel' || !alvo) return;
+    var idAlvo = alvo.id.replace(/^card-/, '');
+    layMut(page.id, function(o){
+      var ids = cardsDe(page, true).map(function(c){ return c.id; }).filter(function(id){ return id !== card.id; });
+      var k = ids.indexOf(idAlvo); if (k < 0) return;
+      ids.splice(antes ? k : k + 1, 0, card.id); o.ordem = ids;
+    });
+  }
+  document.addEventListener('pointermove', mover); document.addEventListener('pointerup', soltar); document.addEventListener('pointercancel', soltar);
 }
 function botaoEditar(page){
   var b = $('#layBtn');
