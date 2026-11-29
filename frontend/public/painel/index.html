@@ -1296,7 +1296,10 @@ function movingAvg(vals, n){ return vals.map(function(_, i){ var a = Math.max(0,
 APP.movingAvg = movingAvg;
 
 // ---------- registro de páginas ----------
-APP.register = function(p){ APP.pages.push(p); };
+// Telas de Gestão (Resumo executivo, Metas e KPIs, Espinha de peixe, SWOT, SIPOC, Plano de ação) retiradas do painel
+// a pedido do Dhiefferton (29/11/2026). Para voltar com elas, apague a linha do "if" abaixo.
+var GRUPOS_FORA = { 'Gestão': true };
+APP.register = function(p){ if (GRUPOS_FORA[p.group]) return; APP.pages.push(p); };
 function pageById(id){ return APP.pages.filter(function(p){ return p.id===id; })[0]; }
 
 // ---------- renderização de página ----------
