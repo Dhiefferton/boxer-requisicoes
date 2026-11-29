@@ -96,7 +96,8 @@ export default function AppLayout({ children }) {
   const temMais = navItems.length > limiteNav;
 
   return (
-    <div className="min-h-screen min-h-[100dvh] bg-[var(--c-fundo)] flex flex-col overflow-x-clip">
+    <div className="min-h-screen min-h-[100dvh] bg-[var(--c-fundo)] flex flex-col overflow-x-clip"
+      style={{ '--topo-desktop': semMenu && !sidebarNova ? '3.5rem' : '0rem' }}>
 
       {/* ── Sidebar (computador) ────────────────────────────── */}
       <aside className={`${semMenu ? 'hidden' : 'hidden md:flex'} fixed inset-y-0 left-0 z-40 flex-col bg-[var(--c-fundo-2)] border-r border-[var(--c-borda)] transition-[width] duration-200 ${recolhida ? 'w-16' : 'w-56'}`}>

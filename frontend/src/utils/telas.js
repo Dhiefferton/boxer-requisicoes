@@ -88,6 +88,7 @@ export function telaDaRota(caminho) {
 // Sem escolha = padrão (só o admin; recontagem/finalizar: o Alexsander). Admin sempre tem todos.
 // Manter igual a BOTOES em backend/src/middlewares/telas.js
 const recontador = (u) => RECONTAGEM_EMAILS.includes(email(u));
+const avisoRetirada = (u) => email(u) === 'lawany.rosa@boxersoldas.com.br'; // e-mail de pronto p/ retirada: padrão a Lawany
 const adminOuOperador = (u) => perfilEm(u, 'admin', 'operador'); // colunas "só admin": admin e operador movem
 export const BOTOES = [
   { chave: 'cat_maquinas',      tela: 'catalogo',   nome: 'Ver e pedir itens da categoria Máquinas' },
@@ -100,6 +101,7 @@ export const BOTOES = [
   { chave: 'orc_mover',         tela: 'orcamentos', nome: 'Mover para qualquer coluna (arrastar e colunas restritas)', legado: adminOuOperador },
   { chave: 'orc_pecas_zen',     tela: 'orcamentos', nome: 'Atualizar peças no Zen' },
   { chave: 'orc_forma_pagamento', tela: 'orcamentos', nome: 'Alterar forma de pagamento no Zen (faturado)' },
+  { chave: 'orc_aviso_retirada', tela: 'orcamentos', nome: 'Receber e-mail: equipamento pronto p/ retirada (Próprio nominal em Período de entrega)', legado: avisoRetirada },
   { chave: 'orc_configurar',    tela: 'orcamentos', nome: 'Configurar colunas e campos (engrenagem)' },
   { chave: 'loj_movimentacao',  tela: 'lojinha',    nome: 'Movimentação (relatório)' },
   { chave: 'loj_editar_fase',   tela: 'lojinha',    nome: 'Editar fases anteriores' },
@@ -110,6 +112,7 @@ export const BOTOES = [
   { chave: 'cif_editar_fase',   tela: 'logistica_cif', nome: 'Editar fases anteriores' },
   { chave: 'cif_mover_admin',   tela: 'logistica_cif', nome: 'Mover para colunas restritas (admin e operador)', legado: adminOuOperador },
   { chave: 'cif_orcamento_perda', tela: 'logistica_cif', nome: 'Criar orçamento (perda de garantia) — mesmo só vendo a tela', legado: () => true },
+  { chave: 'cif_aviso_retirada', tela: 'logistica_cif', nome: 'Receber e-mail: equipamento pronto p/ retirada (Próprio nominal em Período de entrega)', legado: avisoRetirada },
   { chave: 'cif_excluir',       tela: 'logistica_cif', nome: 'Excluir card' },
   { chave: 'cif_configurar',    tela: 'logistica_cif', nome: 'Configurar colunas e campos (engrenagem)' },
   { chave: 'inv_recontagem',    tela: 'inventario', nome: 'Fazer a recontagem', legado: recontador },

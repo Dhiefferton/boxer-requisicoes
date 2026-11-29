@@ -90,6 +90,9 @@ export function telasDaRota(metodo, caminho) {
 // Manter igual a BOTOES em frontend/src/utils/telas.js
 const RECONTAGEM_EMAILS = ['alexsander.lucas@boxer.com.br'];
 const emailDe = (u) => String(u?.email || '').trim().toLowerCase();
+// E-mail "equipamento pronto para retirada" (Próprio nominal em Período de entrega): padrão a Lawany
+const AVISO_RETIRADA_EMAILS = ['lawany.rosa@boxersoldas.com.br'];
+const avisoRetirada = (u) => [u?.email, u?.email_recuperacao].some(e => AVISO_RETIRADA_EMAILS.includes(String(e || '').trim().toLowerCase()));
 const soAdminLeg = () => false; // não-admin: sem o botão por padrão
 const adminOuOperador = (u) => ['admin', 'operador'].includes(u?.perfil); // colunas "só admin": admin e operador movem
 export const BOTOES = [
@@ -105,6 +108,7 @@ export const BOTOES = [
   { chave: 'orc_mover',         tela: 'orcamentos', rotas: [], legado: adminOuOperador }, // checado no moverPedido
   { chave: 'orc_pecas_zen',     tela: 'orcamentos', rotas: [['POST', /^\/pedidos-orcamento\/\d+\/(atualizar-itens-zen|voltar-separacao)$/]] },
   // Alterar forma de pagamento (faturado) no pedido do Zen: quem o admin escolher no cadastro (padrão: só admin)
+  { chave: 'orc_aviso_retirada', tela: 'orcamentos', rotas: [], legado: u => avisoRetirada(u) }, // recebe o e-mail (não é botão de tela)
   { chave: 'orc_forma_pagamento', tela: 'orcamentos', rotas: [['POST', /^\/pedidos-orcamento\/\d+\/alterar-forma-pagamento$/]] },
   { chave: 'orc_configurar',    tela: 'orcamentos', rotas: [['POST', /^\/pedidos-orcamento\/config$/], ['GET', /^\/pedidos-orcamento\/pipefy-pipes$/],
     ['POST', /^\/bases(\/importar-pipefy)?$/], ['DELETE', /^\/bases\/\d+$/], ['PATCH', /^\/bases\/registros\/\d+$/]] },
@@ -121,6 +125,7 @@ export const BOTOES = [
   { chave: 'cif_mover_admin',   tela: 'logistica_cif', rotas: [], legado: adminOuOperador }, // checado no moverPedidoCif
   // Perda de garantia → card em Orçamentos: liberado por padrão para todos (inclusive quem só vê a Garantia, ex.: Assistência Técnica)
   { chave: 'cif_orcamento_perda', tela: 'logistica_cif', rotas: [['POST', /^\/logistica-cif\/pedidos\/\d+\/orcamento-perda$/]], legado: () => true },
+  { chave: 'cif_aviso_retirada', tela: 'logistica_cif', rotas: [], legado: u => avisoRetirada(u) },
   { chave: 'cif_excluir',       tela: 'logistica_cif', rotas: [['DELETE', /^\/logistica-cif\/pedidos\/\d+$/]] }, // só admin, ou quem tiver liberado
   { chave: 'cif_configurar',    tela: 'logistica_cif', rotas: [['POST', /^\/logistica-cif\/quadro-config$/],
     ['POST', /^\/bases(\/importar-pipefy)?$/], ['DELETE', /^\/bases\/\d+$/], ['PATCH', /^\/bases\/registros\/\d+$/]] },

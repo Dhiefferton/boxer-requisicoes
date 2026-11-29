@@ -127,7 +127,7 @@ function Quadro({ qid, nome: nomeMenu, podeEditar, admin }) {
 
   return (
     <FotosProvider servico={servicoFotos}>
-    <div className="space-y-5 xl:space-y-0 xl:flex xl:flex-col xl:gap-5 xl:h-[calc(100dvh-6.6rem)]">
+    <div className="space-y-5 xl:space-y-0 xl:flex xl:flex-col xl:gap-5 xl:h-[calc(100dvh-var(--topo-desktop,3.5rem)-3.1rem)]">
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
           <h1 className="text-lg font-bold text-[var(--c-texto)]">{nome}</h1>
@@ -163,7 +163,7 @@ function Quadro({ qid, nome: nomeMenu, podeEditar, admin }) {
       {!cards ? (
         <div className="flex justify-center py-16"><Spinner className="text-[var(--c-destaque)]" /></div>
       ) : (
-        <div className="flex gap-4 overflow-x-auto pb-2 xl:flex-1 xl:min-h-0 [&::-webkit-scrollbar]:h-2.5">
+        <div className="flex gap-4 overflow-x-auto pb-2 xl:flex-1 xl:min-h-0 [&::-webkit-scrollbar]:h-3 [&::-webkit-scrollbar-track]:bg-[var(--c-superficie)] [&::-webkit-scrollbar-track]:rounded-full [&::-webkit-scrollbar-thumb]:bg-[var(--c-suave)] [&::-webkit-scrollbar-thumb]:rounded-full">
           {colunas.map(col => {
             const doStatus = lista.filter(p => p.status === col.status && combina(p, busca));
             return (

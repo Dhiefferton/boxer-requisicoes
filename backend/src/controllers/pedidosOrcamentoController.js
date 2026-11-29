@@ -18,6 +18,7 @@ import {
   retirarPecasRecusadasZen, alterarPrazoPedidoZen, separarCodigos, excluirPedidoVendaZen, atualizarItensPedidoZen, buscarClienteZen, documentosZen,
 } from '../integrations/zenPedidoVenda.js';
 import { lerConfigOrcamento, idCampoConfig } from './configOrcamentoController.js';
+import { avisarProntoRetirada } from './avisoRetirada.js';
 import { liberarFaturamentoOrcamento, avisarFaturamentoOrcamento, ehLiberacaoFaturamentoOrc } from './faturamentoOrcamento.js';
 import { exigidoAgora, bloqueioRegra, destinosPara } from './configQuadro.js';
 import { temBotao } from '../middlewares/telas.js';
@@ -402,6 +403,7 @@ export async function listarPedidos(req, res, next) {
     await garantirColunas();
     await atualizarDocumentosOrcamento(); // Nº do pedido de venda e da NF
     await avisarFaturamentoOrcamento(); // e-mails ao faturamento que falharam (tenta de novo)
+    await avisarProntoRetirada('orcamentos'); // Próprio nominal em "Período de entrega": e-mail de pronto para retirada
     await preencherRegistroNS('orcamento'); // Registro de NS dos cards que ainda não têm (lê o Pipefy, em lote)
     // ?ids=1,2,3 — só esses cards (ex.: cópias mostradas na tela Notas de Serviços), inclusive cancelados
     const ids = String(req.query.ids || '').split(',').map(Number).filter(n => Number.isInteger(n) && n > 0).slice(0, 500);

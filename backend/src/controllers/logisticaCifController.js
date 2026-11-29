@@ -13,6 +13,7 @@ import { criarConfigQuadro, exigidoAgora, bloqueioRegra, destinosPara } from './
 import { garantirEstrutura, registrarMovLoj, atualizarDocumentosZen } from './lojinhaController.js';
 import { temBotao } from '../middlewares/telas.js';
 import { liberarFaturamento, ehLiberacaoFaturamento } from './faturamentoLojinha.js';
+import { avisarProntoRetirada } from './avisoRetirada.js';
 import { preencherRegistroNS } from '../integrations/registroNS.js';
 
 const COLUNAS_CIF = [
@@ -65,6 +66,7 @@ export async function listarPedidosCif(req, res, next) {
     // Entrada automática (Finalizado → Aguardando envio) desligada (04/11/2026); entrarNoCif() fica sem uso
     await atualizarDocumentosZen(); // Nº do pedido de venda e da NF
     await preencherRegistroNS('garantia'); // Registro de NS dos cards que ainda não têm (lê o Pipefy, em lote)
+    await avisarProntoRetirada('logistica_cif'); // Próprio nominal em "Período de entrega": e-mail de pronto para retirada
     const cfg = await cfgCif.ler();
     const arquivadas = cfg.colunas.filter(c => c.arquivada).map(c => c.chave);
     const r = await query(
