@@ -422,7 +422,7 @@ export function CardPedido({ pedido, abrirAoCarregar = false, onAtualizar, podeE
     if (!confirm(
       `Gravar a forma de pagamento "${formaPgto}" (prazo ${prazoPgto} dias) no pedido #${pedido.zen_pedido_id} do Zen?\n\n` +
       'O Zen só aceita mudar o prazo em preparação: a ordem de separação atual é desfeita (as peças voltam pro estoque), ' +
-      'o prazo é gravado e o pedido é preparado, aprovado e ganha uma nova ordem de separação automaticamente. ' +
+      'o prazo é gravado e o pedido é preparado, aprovado e ganha uma nova ordem de separação — com as mesmas peças alocadas e a reserva finalizada de novo, sozinho. ' +
       'O card continua em "Aguardando aprovação".'
     )) return;
     setAlterandoPgto(true);
@@ -430,7 +430,10 @@ export function CardPedido({ pedido, abrirAoCarregar = false, onAtualizar, podeE
       const { data } = await pedidosOrcamentoService.alterarFormaPagamento(pedido.id);
       alert(data.sem_alteracao
         ? `O pedido já estava com prazo de ${data.prazo} dias no Zen — nada a mudar.`
-        : `Pronto! Prazo de ${data.prazo} dias gravado no pedido.\nNova ordem de separação: #${data.zen_ordem_separacao_id || '—'}.`);
+        : `Pronto! Prazo de ${data.prazo} dias gravado no pedido.\nNova ordem de separação: #${data.zen_ordem_separacao_id || '—'}.`
+          + (data.separacao?.erro ? `\n\nAtenção: não consegui refazer a separação sozinho (${data.separacao.erro}). Separe a ordem nova no WMS.`
+            : data.separacao ? `\n${data.separacao.alocadas} un. alocadas de volta na reserva${data.separacao.finalizada ? ' e reserva finalizada' : ''}.`
+              + (data.separacao.faltas?.length ? `\nAtenção, faltou alocar: ${data.separacao.faltas.join(', ')} — complete no WMS.` : '') : ''));
       onAtualizar();
     } catch (err) { alert(err.response?.data?.erro || 'Erro ao alterar a forma de pagamento no Zen.'); onAtualizar(); }
     finally { setAlterandoPgto(false); }

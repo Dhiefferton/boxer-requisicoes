@@ -1579,10 +1579,12 @@ export async function alterarFormaPagamento(req, res, next) {
       de: pedido.status, para: pedido.status, usuario: req.usuario,
       descricao: r.semAlteracao
         ? `Forma de pagamento "${forma}": o pedido #${pedido.zen_pedido_id} já estava com prazo ${prazo} dias no Zen`
-        : `Forma de pagamento "${forma}" (prazo ${prazo} dias) gravada no pedido #${pedido.zen_pedido_id} — nova ordem de separação #${r.ordemSeparacaoId || '—'}`,
-      detalhes: { forma, prazo, ordem_anterior: r.ordemCancelada || null, ordem_nova: r.ordemSeparacaoId || null },
+        : `Forma de pagamento "${forma}" (prazo ${prazo} dias) gravada no pedido #${pedido.zen_pedido_id} — nova ordem de separação #${r.ordemSeparacaoId || '—'}`
+          + (r.refeito?.erro ? ` · separação NÃO refeita: ${r.refeito.erro}`
+            : r.refeito ? ` · separação refeita: ${r.refeito.alocadas} un. alocadas${r.refeito.finalizada ? ', reserva finalizada' : ''}${r.refeito.faltas.length ? `; faltou: ${r.refeito.faltas.join(', ')}` : ''}` : ''),
+      detalhes: { forma, prazo, ordem_anterior: r.ordemCancelada || null, ordem_nova: r.ordemSeparacaoId || null, separacao: r.refeito || null },
     });
-    res.json({ sucesso: true, forma, prazo, sem_alteracao: !!r.semAlteracao, zen_ordem_separacao_id: r.ordemSeparacaoId || null });
+    res.json({ sucesso: true, forma, prazo, sem_alteracao: !!r.semAlteracao, zen_ordem_separacao_id: r.ordemSeparacaoId || null, separacao: r.refeito || null });
   } catch (err) { next(err); }
 }
 

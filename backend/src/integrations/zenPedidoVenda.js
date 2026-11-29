@@ -643,6 +643,30 @@ export async function alterarPrazoPedidoZen(pedido, prazo) {
   if (String(venda.properties?.paymentMethods ?? '').trim() === String(prazo)) {
     return { semAlteracao: true, ordemSeparacaoId: venda.pickingOrder?.id || null };
   }
+
+  // Foto da separação atual (28/11/2026): o que está alocado na reserva da ordem e em que
+  // ponto ela está. Depois de refazer o pedido, a reserva nova volta para o MESMO ponto,
+  // sem ninguém precisar separar de novo no WMS (as peças não mudam com o prazo).
+  let antes = null;
+  if (venda.pickingOrder?.id) {
+    const ordem = await zen('GET', `/material/pickingOrder/${venda.pickingOrder.id}`);
+    const reservaId = ordem?.reservation?.id || null;
+    if (reservaId) {
+      const reserva = await zen('GET', `/material/reservation/${reservaId}`);
+      const romaneio = ordem?.outgoingList?.id ? await zen('GET', `/material/outgoingList/${ordem.outgoingList.id}`) : null;
+      const linhas = (await zen('GET', `/material/stock?q=${q(`reservation.id==${reservaId}`)}&max=1000`)) || [];
+      antes = {
+        reservaStatus: reserva?.status || null,
+        romaneioStatus: romaneio?.status || null,
+        linhas: linhas.map(l => ({
+          id: l.id, qtd: Number(l.quantity) || 0, sku: l.productPacking?.product?.code || l.productPacking?.code,
+          serial: l.serial?.id && Number(l.serial.id) !== 0 && l.serial.code && l.serial.code !== '-' ? l.serial.code : null,
+          endereco: l.address?.code || null,
+        })).filter(l => l.sku && l.qtd > 0),
+      };
+    }
+  }
+
   let ordemCancelada = null;
   if (venda.pickingOrder?.id) {
     ordemCancelada = venda.pickingOrder.id;
@@ -663,7 +687,59 @@ export async function alterarPrazoPedidoZen(pedido, prazo) {
   venda.properties = { ...(venda.properties || {}), paymentMethods: String(prazo) };
   await zen('PUT', '/sale/sale', venda);
   const novo = await criarPedidoVendaZen({ ...pedido, zen_pedido_id: saleId, prazo_pagamento_zen: String(prazo) });
-  return { zenPedidoId: saleId, ordemSeparacaoId: novo.ordemSeparacaoId, ordemCancelada };
+
+  let refeito = null;
+  if (antes && antes.linhas.length && novo.ordemSeparacaoId) {
+    try { refeito = await refazerSeparacao(novo.ordemSeparacaoId, antes); }
+    catch (err) { refeito = { erro: err.message }; }
+  }
+  return { zenPedidoId: saleId, ordemSeparacaoId: novo.ordemSeparacaoId, ordemCancelada, refeito };
+}
+
+// Reserva da ordem nova: inicia, aloca as mesmas linhas (ou outra livre igual: mesmo
+// produto, endereço e serial) e, se a antiga estava finalizada, finaliza também.
+async function refazerSeparacao(ordemId, antes) {
+  const ordem = await zen('GET', `/material/pickingOrder/${ordemId}`);
+  const reservaId = ordem?.reservation?.id;
+  if (!reservaId) throw new Error(`a ordem ${ordemId} veio sem reserva`);
+  const reservadoDoSku = async (sku) => ((await zen('GET', `/material/stock?q=${q(`reservation.id==${reservaId};productPacking.product.code=='${sku}'`)}&max=1000`)) || [])
+    .reduce((t, l) => t + (Number(l.quantity) || 0), 0);
+
+  let reserva = await zen('GET', `/material/reservation/${reservaId}`);
+  if (!['STARTED', 'FINISHED'].includes(reserva?.status)) {
+    await zen('POST', `/material/reservationOpStart/${reservaId}`);
+  }
+
+  const faltas = [];
+  let alocadas = 0;
+  for (const l of antes.linhas) {
+    let falta = l.qtd;
+    const candidatas = [];
+    const mesma = ((await zen('GET', `/material/stock?q=${q(`id==${l.id}`)}&max=1`)) || [])[0];
+    if (mesma && Number(mesma.reservation?.id || 0) === 0) candidatas.push(mesma);
+    const filtro = [`reservation.id==0`, `productPacking.product.code=='${l.sku}'`,
+      l.endereco ? `address.code=='${l.endereco}'` : null, l.serial ? `serial.code=='${l.serial}'` : null].filter(Boolean).join(';');
+    for (const c of ((await zen('GET', `/material/stock?q=${q(filtro)}&max=50`)) || [])) if (!candidatas.some(x => x.id === c.id)) candidatas.push(c);
+    for (const c of candidatas) {
+      if (falta <= 0) break;
+      const n = Math.min(falta, Number(c.quantity) || 0);
+      if (n <= 0) continue;
+      const antesSku = await reservadoDoSku(l.sku);
+      try { await zen('POST', `/material/reservationOpAllocateStock/${reservaId}?stockId=${c.id}&quantity=${n}`); } catch { /* confere abaixo */ }
+      if ((await reservadoDoSku(l.sku)) - antesSku >= n) { falta -= n; alocadas += n; }
+    }
+    if (falta > 0) faltas.push(`${l.sku}${l.serial ? ` ${l.serial}` : ''}: ${falta}`);
+  }
+
+  let finalizada = false;
+  if (!faltas.length && antes.reservaStatus === 'FINISHED') {
+    await zen('POST', `/material/reservationOpFinish/${reservaId}`);
+    finalizada = true;
+    if (antes.romaneioStatus === 'PACKED' && ordem?.outgoingList?.id) {
+      await zen('POST', `/material/outgoingListOpPacked/${ordem.outgoingList.id}`).catch(() => {});
+    }
+  }
+  return { reservaId, alocadas, faltas, finalizada };
 }
 
 // ============================================================
