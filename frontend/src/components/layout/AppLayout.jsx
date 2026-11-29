@@ -235,7 +235,7 @@ export default function AppLayout({ children }) {
         )}
       </header>}
 
-      <main className="flex-1 w-full min-w-0 px-3 sm:px-4 md:px-6 py-4 sm:py-6">
+      <main className="flex-1 w-full min-w-0 px-3 sm:px-4 md:px-6 py-4 sm:py-6 md:pb-3">
         {alertaBlob && (
           <NavLink to="/armazenamento" className="block mb-3 text-xs rounded-xl px-3 py-2 border border-red-500/40 bg-red-500/10 text-red-400 hover:bg-red-500/15">
             Atenção: o armazenamento de vídeos está em <b>{alertaBlob.pct}%</b> da cota grátis ({alertaBlob.item}). Ao passar de 100% a Vercel bloqueia os vídeos por 30 dias — clique para ver e liberar espaço.

@@ -157,7 +157,7 @@ export default function Databases() {
   const listaBases = (bases || []).filter(b => semAcento(b.nome).includes(semAcento(buscaBase)));
 
   return (
-    <div className="space-y-4 xl:h-[calc(100dvh-3.1rem)] xl:flex xl:flex-col">
+    <div className="space-y-4 xl:h-[calc(100dvh-var(--topo-desktop,3.5rem)-2.25rem)] xl:flex xl:flex-col">
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
           <h1 className="text-lg font-bold text-[var(--c-texto)] flex items-center gap-2"><Database size={18} /> <NomeTela chave="databases" padrao="Databases" /></h1>

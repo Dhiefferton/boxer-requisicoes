@@ -11,14 +11,14 @@ if (typeof window !== 'undefined') window.__BOXER_API__ = baseURL;
 
 export default function PainelLogistico() {
   return (
-    <div className="-mx-3 sm:-mx-4 md:-mx-6 -my-4 sm:-my-6">
+    <div className="-mx-3 sm:-mx-4 md:-mx-6 -my-4 sm:-my-6 md:-mb-3">
       <iframe
         title="Painel Logístico"
         src="/painel/index.html"
         allow="fullscreen"
         allowFullScreen
-        className="block w-full border-0 bg-[var(--c-fundo)]"
-        style={{ height: 'calc(100dvh - 4rem)' }}
+        // Ocupa a tela até embaixo (sem faixa sobrando): no computador desconta só a barra do topo, se houver
+        className="block w-full border-0 bg-[var(--c-fundo)] h-[calc(100dvh-4rem)] md:h-[calc(100dvh-var(--topo-desktop,3.5rem))]"
       />
     </div>
   );

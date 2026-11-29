@@ -175,7 +175,7 @@ export default function LogisticaCif() {
 
   return (
     <FotosProvider servico={SERVICO_FOTOS}>
-    <div className="space-y-5 xl:space-y-0 xl:flex xl:flex-col xl:gap-5 xl:h-[calc(100dvh-var(--topo-desktop,3.5rem)-3.1rem)]">
+    <div className="space-y-5 xl:space-y-0 xl:flex xl:flex-col xl:gap-5 xl:h-[calc(100dvh-var(--topo-desktop,3.5rem)-2.25rem)]">
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
           <h1 className="text-lg font-bold text-[var(--c-texto)]"><NomeTela chave="logistica_cif" padrao="Garantia - Boxer Soldas" /></h1>
