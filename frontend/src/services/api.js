@@ -107,6 +107,7 @@ export const inventarioService = {
   cancelar:     (id)                => api.post(`/inventarios/${id}/cancelar`),
   planilhaConfig: ()                => api.get('/inventarios/planilha/config'),
   marcarPlanilha: (id)              => api.post(`/inventarios/${id}/planilha`),
+  exportarPlanilha: (id)            => api.post(`/inventarios/${id}/planilha/exportar`, {}, { timeout: 60000 }),
   ajusteZen:    (id, itemId, ajustado) => api.post(`/inventarios/${id}/itens/${itemId}/ajuste-zen`, { ajustado }),
 };
 

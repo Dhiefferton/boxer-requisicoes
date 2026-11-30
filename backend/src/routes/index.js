@@ -44,7 +44,7 @@ import {
   listarInventarios, previaInventario, criarInventario, detalharInventario, meuInventario,
   buscarItemInventario, contarItem, pedirRecontagem, historicoItem, finalizarInventario,
   cancelarInventario, indicadoresInventario,
-  configPlanilha, marcarPlanilha, marcarAjusteZen,
+  configPlanilha, marcarPlanilha, exportarPlanilha, marcarAjusteZen,
 } from '../controllers/inventarioController.js';
 import {
   acessoLojinha, configLojinha, buscarClienteLojinha, buscarProdutoLojinha, listarPedidosLojinha, criarPedidoLojinha, reenviarZenLojinha, reenviarPipefyLojinha, moverPedidoLojinha, editarCamposLojinha, enviarFotoLojinha, verFotoLojinha, excluirFotoLojinha, listarMovimentosLojinha, verConfigLojinha, salvarConfigLojinha, adicionarOpcaoLojinha, excluirPedidoLojinha, buscarPedidoLojaIntegrada,
@@ -293,6 +293,7 @@ router.get('/inventarios/:id/itens/:itemId/historico', ...inv, historicoItem);
 router.post('/inventarios/:id/recontar',           ...inv, pedirRecontagem);
 router.post('/inventarios/:id/finalizar',          ...inv, finalizarInventario);
 router.post('/inventarios/:id/planilha',           ...inv, marcarPlanilha);
+router.post('/inventarios/:id/planilha/exportar',  ...inv, exportarPlanilha);
 router.post('/inventarios/:id/itens/:itemId/ajuste-zen', ...inv, marcarAjusteZen);   // admin ou Alexsander (checado no controller)
 router.post('/inventarios/:id/cancelar',           autenticar, exigirPerfil('admin'), cancelarInventario);
 

@@ -83,6 +83,7 @@ function garantirEstrutura() {
         ALTER TABLE inventario_itens ADD COLUMN IF NOT EXISTS ajuste_zen_por_nome VARCHAR(150);
         ALTER TABLE inventarios ADD COLUMN IF NOT EXISTS planilha_em TIMESTAMPTZ;
         ALTER TABLE inventarios ADD COLUMN IF NOT EXISTS planilha_por_nome VARCHAR(150);
+        ALTER TABLE inventarios ADD COLUMN IF NOT EXISTS planilha_importado_em TIMESTAMPTZ;
         ALTER TABLE inventarios ADD COLUMN IF NOT EXISTS local VARCHAR(20) NOT NULL DEFAULT 'almoxarifado';
       `);
       // Curva ABC da planilha (só preenche quem ainda não tem)
@@ -629,6 +630,46 @@ export async function marcarPlanilha(req, res, next) {
       [parseInt(req.params.id), req.usuario.nome]);
     if (!r.rows[0]) return res.status(400).json({ erro: 'Só inventários finalizados vão para a planilha.' });
     res.json(r.rows[0]);
+  } catch (err) { next(err); }
+}
+
+// POST /inventarios/:id/planilha/exportar — dados no formato da planilha de Inventário
+// (Tabela5 = itens, Tabela11 = tempos por curva). O arquivo .xlsx é montado no
+// navegador; aqui só marca o inventário como já lançado (sai da fila do Office Script).
+export async function exportarPlanilha(req, res, next) {
+  try {
+    await garantirEstrutura();
+    const id = parseInt(req.params.id);
+    const inv = await query(`SELECT id, status FROM inventarios WHERE id = $1`, [id]);
+    if (!inv.rows[0]) return res.status(404).json({ erro: 'Inventário não encontrado.' });
+    if (inv.rows[0].status !== 'finalizado') return res.status(400).json({ erro: 'Só inventários finalizados vão para a planilha.' });
+    const [itens, tempos] = await Promise.all([
+      query(
+        `SELECT (i.criado_em AT TIME ZONE 'America/Sao_Paulo')::date::text AS data,
+                CASE WHEN it.curva IS NULL OR TRIM(it.curva) = '' THEN 'Sem curva' ELSE 'Curva ' || TRIM(it.curva) END AS categoria,
+                it.codigo::text AS codigo, it.descricao::text AS descricao,
+                COALESCE(it.saldo_zen, it.saldo_inicial)::float AS sistema, it.contado::float AS fisica
+           FROM inventarios i JOIN inventario_itens it ON it.inventario_id = i.id
+          WHERE i.id = $1 AND it.contado IS NOT NULL
+          ORDER BY it.curva NULLS LAST, it.codigo`, [id]),
+      query(
+        `WITH c AS (
+           SELECT ct.curva, EXTRACT(EPOCH FROM ct.criado_em - LAG(ct.criado_em) OVER (
+                    PARTITION BY ct.usuario_id ORDER BY ct.criado_em)) AS gap
+             FROM inventario_contagens ct WHERE ct.inventario_id = $1)
+         SELECT (SELECT (criado_em AT TIME ZONE 'America/Sao_Paulo')::date::text FROM inventarios WHERE id = $1) AS data,
+                COALESCE(SUM(CASE WHEN gap IS NULL OR gap > 600 THEN 0 ELSE gap END) FILTER (WHERE curva = 'A'), 0)::float AS a,
+                COALESCE(SUM(CASE WHEN gap IS NULL OR gap > 600 THEN 0 ELSE gap END) FILTER (WHERE curva = 'B'), 0)::float AS b,
+                COALESCE(SUM(CASE WHEN gap IS NULL OR gap > 600 THEN 0 ELSE gap END) FILTER (WHERE curva = 'C'), 0)::float AS c
+           FROM c`, [id]),
+    ]);
+    if (!itens.rows.length) return res.status(400).json({ erro: 'Nenhum item contado neste inventário.' });
+    const m = await query(
+      `UPDATE inventarios SET planilha_em = COALESCE(planilha_em, NOW()),
+              planilha_por_nome = COALESCE(planilha_por_nome, $2),
+              planilha_importado_em = NOW()
+        WHERE id = $1 RETURNING planilha_em, planilha_por_nome, planilha_importado_em`, [id, req.usuario.nome]);
+    res.json({ itens: itens.rows, tempos: tempos.rows[0], marcado: m.rows[0] });
   } catch (err) { next(err); }
 }
 

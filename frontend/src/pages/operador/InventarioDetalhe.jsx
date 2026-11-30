@@ -4,6 +4,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, FileSpreadsheet, RotateCcw, Check, ScanLine, Search, X, Ban, RefreshCw } from 'lucide-react';
+import * as XLSX from 'xlsx';
 import { inventarioService } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { podeRecontar, podeFinalizar } from '../../utils/acessoInventario';
@@ -70,26 +71,19 @@ export default function InventarioDetalhe() {
     finally { setOcupado(false); }
   }
 
-  // Libera este inventário para a planilha de Inventário (SharePoint).
-  // A planilha puxa os inventários liberados pelo botão "Atualizar inventário"
-  // (Office Script) — mesmo esquema do Boxer-Frotas: sem login Microsoft.
-  async function lancarNaPlanilha() {
+  // Exporta o inventário num .xlsx no mesmo formato da planilha de Inventário
+  // (aba "Dados do inventário" = Tabela5; aba "Tempos por curva" = Tabela11),
+  // para colar no fim das tabelas. Substitui o envio automático (Office Script).
+  async function exportarPlanilha() {
     const contados = itens.filter(i => i.contado != null).length;
     if (!contados) { alert('Nenhum item contado neste inventário.'); return; }
-    if (inv.planilha_em) {
-      alert(inv.planilha_importado_em
-        ? `Este inventário já está na planilha (importado em ${fmtDataHora(inv.planilha_importado_em)}).`
-        : 'Este inventário já está liberado. Na planilha, clique em "Atualizar inventário" para puxar os dados.');
-      return;
-    }
-    if (!confirm(`Liberar ${fmtNum(contados)} itens deste inventário para a planilha de Inventário?`)) return;
-    setPlanilha('Liberando…');
+    setPlanilha('Exportando…');
     try {
-      await inventarioService.marcarPlanilha(inv.id);
+      const { data } = await inventarioService.exportarPlanilha(inv.id);
+      baixarPlanilhaInventario(inv.id, data);
       await carregar();
-      alert('Liberado! Na planilha de Inventário, clique em "Atualizar inventário" para puxar os dados.');
     } catch (e) {
-      alert(e.response?.data?.erro || 'Erro ao liberar para a planilha.');
+      alert(e.response?.data?.erro || 'Erro ao exportar a planilha.');
     } finally { setPlanilha(''); }
   }
 
@@ -120,10 +114,10 @@ export default function InventarioDetalhe() {
         <div className="flex flex-wrap gap-2">
           <button onClick={carregar} className="p-2 rounded-xl border border-[var(--c-borda)] text-[var(--c-suave)]" title="Atualizar"><RefreshCw size={15} /></button>
           {inv.status === 'finalizado' && (
-            <button onClick={lancarNaPlanilha} disabled={!!planilha}
-              title={inv.planilha_em ? `Liberado em ${fmtDataHora(inv.planilha_em)} por ${inv.planilha_por_nome}` : 'Liberar este inventário para a planilha de Inventário'}
+            <button onClick={exportarPlanilha} disabled={!!planilha}
+              title={inv.planilha_importado_em ? `Exportado em ${fmtDataHora(inv.planilha_importado_em)}` : 'Baixar a planilha deste inventário no formato da planilha de Inventário'}
               className="flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold bg-green-500/10 text-green-400 border border-green-500/30 disabled:opacity-60">
-              {planilha ? <><Spinner size={14} /> {planilha}</> : <><FileSpreadsheet size={14} /> {inv.planilha_importado_em ? `Na planilha ✓ ${fmtData(inv.planilha_importado_em)}` : inv.planilha_em ? 'Aguardando a planilha' : 'Alimentar planilha'}</>}
+              {planilha ? <><Spinner size={14} /> {planilha}</> : <><FileSpreadsheet size={14} /> Exportar planilha{inv.planilha_importado_em ? ` ✓ ${fmtData(inv.planilha_importado_em)}` : ''}</>}
             </button>
           )}
           {emAndamento && <>
@@ -279,4 +273,44 @@ export default function InventarioDetalhe() {
       )}
     </div>
   );
+}
+
+// ── Exportação no formato da planilha de Inventário ─────────────
+const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+const serialExcel = (iso) => { const [a, m, d] = String(iso).slice(0, 10).split('-').map(Number); return Date.UTC(a, m - 1, d) / 86400000 + 25569; };
+
+function formatar(ws, col, z, linhas) {
+  for (let r = 1; r <= linhas; r++) { const c = ws[XLSX.utils.encode_cell({ r, c: col })]; if (c && c.t === 'n') c.z = z; }
+}
+
+function baixarPlanilhaInventario(id, { itens, tempos }) {
+  const cab = ['Data do inventário ', 'Categoria', 'Código', 'Descrição', 'Qtde. Sistema', 'Qtde. Física',
+    'Estoque OK', 'Estoque NÃO OK', 'Mês', 'Ano', 'OK?', 'Diverg.?', 'Período'];
+  const linhas = itens.map(i => {
+    const [ano, mes] = i.data.slice(0, 7).split('-');
+    const sis = Number(i.sistema) || 0, fis = Number(i.fisica) || 0, ok = sis === fis;
+    const cod = /^\d+$/.test(i.codigo) ? Number(i.codigo) : i.codigo;
+    return [serialExcel(i.data), i.categoria, cod, (i.descricao || '').trim(), sis, fis,
+      ok ? 'Sim' : '', ok ? '' : 'Não', MESES[Number(mes) - 1], Number(ano), ok ? 1 : 0, ok ? 0 : 1, `${ano}-${mes}`];
+  });
+  const ws = XLSX.utils.aoa_to_sheet([cab, ...linhas]);
+  formatar(ws, 0, 'dd/mm/yyyy', linhas.length);
+  formatar(ws, 2, '000000', linhas.length);
+  ws['!cols'] = [14, 12, 10, 60, 13, 13, 11, 15, 11, 7, 6, 9, 9].map(wch => ({ wch }));
+  ws['!autofilter'] = { ref: `A1:M${linhas.length + 1}` };
+
+  const [ano, mes] = tempos.data.slice(0, 7).split('-');
+  const a = tempos.a / 86400, b = tempos.b / 86400, c = tempos.c / 86400;
+  const wt = XLSX.utils.aoa_to_sheet([
+    ['Data do inventário', 'Mês', 'Ano', 'Tempo Curva A', 'Tempo Curva B', 'Tempo Curva C', 'Tempo total por curva'],
+    [serialExcel(tempos.data), MESES[Number(mes) - 1], Number(ano), a, b, c, a + b + c],
+  ]);
+  formatar(wt, 0, 'dd/mm/yyyy', 1);
+  [3, 4, 5, 6].forEach(col => formatar(wt, col, '[h]:mm:ss', 1));
+  wt['!cols'] = [16, 11, 7, 14, 14, 14, 20].map(wch => ({ wch }));
+
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Dados do inventário');
+  XLSX.utils.book_append_sheet(wb, wt, 'Tempos por curva');
+  XLSX.writeFile(wb, `inventario-${id}-${tempos.data}.xlsx`);
 }
