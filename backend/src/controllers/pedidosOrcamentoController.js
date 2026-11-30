@@ -1612,6 +1612,8 @@ export async function alterarFormaPagamento(req, res, next) {
 // Cancela a ordem de separação no Zen, tira as peças do campo "Peças Recusadas"
 // do pedido de venda, aprova de novo e gera uma nova ordem de separação.
 // O card volta pra "Em Separação".
+// Colunas em que ainda não dá para retirar peças recusadas (antes de separar / encerrado)
+const FASES_SEM_RETIRAR = ['entrada', 'divergencia_entrada', 'liberado_orcar', 'orcando', 'solicitacao', 'separando', 'finalizado', 'sucata', 'cancelado'];
 export async function retirarRecusadas(req, res, next) {
   try {
     await garantirColunas();
@@ -1621,8 +1623,13 @@ export async function retirarRecusadas(req, res, next) {
     );
     const pedido = atual.rows[0];
     if (!pedido) return res.status(404).json({ erro: 'Pedido não encontrado.' });
-    if (!['aprovado_recusado', 'em_manutencao', 'nao_liberado', 'liberado_saida'].includes(pedido.status)) {
-      return res.status(400).json({ erro: 'Só dá pra retirar peças de pedidos na coluna Aprovado/Recusado.' });
+    // 30/11/2026: vale em qualquer coluna depois da separação (inclusive Aguardando aprovação e as colunas
+    // criadas aqui, ex.: Preparação (Exp.)) - antes só nas 4 colunas fixas, e o card travava em coluna nova
+    if (FASES_SEM_RETIRAR.includes(pedido.status)) {
+      return res.status(400).json({ erro: 'Só dá pra retirar peças depois que o pedido foi separado.' });
+    }
+    if (pedido.zen_nota_id) {
+      return res.status(409).json({ erro: `Já existe nota fiscal (#${pedido.zen_nota_id}) para este pedido no Zen.` });
     }
     if (pedido.recusadas_retiradas_em) {
       return res.status(400).json({ erro: 'As peças recusadas deste pedido já foram retiradas.' });

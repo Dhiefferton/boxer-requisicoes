@@ -326,7 +326,9 @@ export function CardPedido({ pedido, abrirAoCarregar = false, onAtualizar, podeE
   const parcial = aprovacao.includes('parcial');
   const codigosRecusados = separarCodigos(pedido.pecas_recusadas);
   const recusadosSet = new Set(codigosRecusados);
-  const precisaRetirar = parcial && ['aprovado_recusado', 'em_manutencao', 'nao_liberado', 'liberado_saida'].includes(pedido.status) && !pedido.recusadas_retiradas_em;
+  // 30/11/2026: qualquer coluna depois da separação (inclusive Aguardando aprovação e colunas criadas aqui)
+  const precisaRetirar = parcial && !['entrada', 'divergencia_entrada', 'liberado_orcar', 'orcando', 'solicitacao', 'separando', 'finalizado', 'sucata', 'cancelado'].includes(pedido.status)
+    && !pedido.recusadas_retiradas_em && !!pedido.zen_pedido_id && !pedido.zen_nota_id;
   // Fase atual do card no Pipefy, quando é diferente da coluna daqui
   const colunaAtual = COLUNAS.find(c => c.status === pedido.status);
   // Pipefy desligado: a fase do Pipefy não é mais acompanhada (sem a etiqueta "No Pipefy")
