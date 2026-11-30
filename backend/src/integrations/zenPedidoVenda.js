@@ -420,6 +420,14 @@ export async function romaneioDaOrdem(ordemId) {
  * Idempotente: se o romaneio já está FINISHED, só localiza a nota.
  * @returns {{ romaneioId: number, notaId: number }}
  */
+// Ordem de separação que o pedido de venda tem AGORA no Zen (30/11/2026): quando a ordem gravada no card
+// some do Zen (alguém desfez e gerou outra), o card passa a usar a ordem nova da venda.
+export async function ordemAtualDaVenda(zenPedidoId) {
+  if (!zenPedidoId) return null;
+  const venda = await zen('GET', `/sale/sale/${zenPedidoId}`).catch(() => null);
+  return venda?.pickingOrder?.id ? Number(venda.pickingOrder.id) : null;
+}
+
 export async function finalizarRomaneioZen(pedido) {
   if (!pedido.zen_ordem_separacao_id) throw new Error('Pedido sem ordem de separação no Zen.');
 

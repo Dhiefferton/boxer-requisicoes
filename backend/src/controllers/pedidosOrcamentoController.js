@@ -14,7 +14,7 @@ import {
   atualizarCamposCardPipefy, renovarClienteDosCampos, TIPOS_EDITAVEIS_PIPEFY, PIPEFY_ATIVO, listarCardsEntradaPipefy,
 } from '../integrations/pipefyService.js';
 import {
-  criarPedidoVendaZen, consultarOrdemSeparacao, finalizarRomaneioZen,
+  criarPedidoVendaZen, consultarOrdemSeparacao, finalizarRomaneioZen, ordemAtualDaVenda,
   retirarPecasRecusadasZen, alterarPrazoPedidoZen, separarCodigos, excluirPedidoVendaZen, atualizarItensPedidoZen, buscarClienteZen, documentosZen,
 } from '../integrations/zenPedidoVenda.js';
 import { lerConfigOrcamento, idCampoConfig } from './configOrcamentoController.js';
@@ -311,7 +311,25 @@ async function finalizarNoZen(pedido, destino, usuario, origem) {
     if (parcialSemRetirar(pedido)) {
       throw new Error('Aprovado Parcial: retire as peças recusadas no Zen (botão do card) antes de concluir — a nota não foi criada.');
     }
-    const fim = await finalizarRomaneioZen(pedido);
+    let fim;
+    try {
+      fim = await finalizarRomaneioZen(pedido);
+    } catch (errOrdem) {
+      // 30/11/2026: a ordem do card não existe mais no Zen (foi desfeita e o pedido ganhou outra) -
+      // troca o card para a ordem atual da venda e tenta de novo. Sem ordem na venda, explica o que fazer.
+      if (!/pickingOrder\/\d+ → 404/.test(errOrdem.message) || !pedido.zen_pedido_id) throw errOrdem;
+      const nova = await ordemAtualDaVenda(pedido.zen_pedido_id);
+      if (!nova) throw new Error(`A ordem de separação #${pedido.zen_ordem_separacao_id} foi desfeita no Zen e o pedido de venda #${pedido.zen_pedido_id} está sem ordem de separação. Prepare e aprove o pedido no Zen para gerar a ordem nova — o card pega ela sozinho.`);
+      if (String(nova) === String(pedido.zen_ordem_separacao_id)) throw errOrdem;
+      await query(`UPDATE pedidos_orcamento SET zen_ordem_separacao_id = $1, zen_romaneio_id = NULL, zen_nota_id = NULL WHERE id = $2`, [nova, pedido.id]);
+      await registrarMovimento(pedido.id, 'ordem_atualizada_zen', {
+        de: pedido.status, para: pedido.status, usuario, origem,
+        descricao: `A ordem de separação #${pedido.zen_ordem_separacao_id} não existe mais no Zen — card atualizado para a ordem atual do pedido de venda #${pedido.zen_pedido_id}: #${nova}`,
+        detalhes: { ordem_anterior: pedido.zen_ordem_separacao_id, ordem_nova: nova },
+      });
+      pedido = { ...pedido, zen_ordem_separacao_id: nova };
+      fim = await finalizarRomaneioZen(pedido);
+    }
     await query(
       `UPDATE pedidos_orcamento SET zen_romaneio_id = $1, zen_nota_id = $2, zen_erro = NULL WHERE id = $3`,
       [fim.romaneioId, fim.notaId, pedido.id]
