@@ -276,6 +276,9 @@ function useFaseQuadro({ p, cfg, colunas, svc, podeEditar, admin, servicoFotos, 
   const [movendo, setMovendo] = useState(false);
   const [erro, setErro] = useState('');
   const [abertas, setAbertas] = useState(() => new Set());
+  // 30/11/2026: fases anteriores deste quadro (mostradas dentro do card de outra tela) também editáveis -
+  // ex.: trocar o PDF da nota (excluir e subir de novo) depois que o card já saiu da Entrada
+  const [editandoAnt, setEditandoAnt] = useState(() => new Set());
   const fasesPassadas = useFasesPassadas(() => svc.movimentos({ pedido: p.id }), `${p.id}-${p.status}`,
     p.status, colunas.map(c => c.status), p.criado_em);
   const atual = p.status;
@@ -332,7 +335,8 @@ function useFaseQuadro({ p, cfg, colunas, svc, podeEditar, admin, servicoFotos, 
     );
   };
   const passadas = colunas.filter(c => c.status !== atual && fasesPassadas.passou(c.status))
-    .map(c => ({ col: c, campos: camposDe(c.status).filter(f => visivelAgora(f, valorDe)).filter(preenchido) }))
+    // editando a fase: mostra também os campos vazios (ex.: o anexo depois de excluir o PDF, para subir outro)
+    .map(c => ({ col: c, campos: camposDe(c.status).filter(f => visivelAgora(f, valorDe)).filter(f => editandoAnt.has(c.status) || preenchido(f)) }))
     .filter(g => g.campos.length);
 
   return {
@@ -365,8 +369,10 @@ function useFaseQuadro({ p, cfg, colunas, svc, podeEditar, admin, servicoFotos, 
           return (
             <CaixaFase key={`q-${g.col.status}`} titulo="" pilula={<Pilula col={{ ...g.col, titulo: `${g.col.titulo} · ${nomeQuadro}` }} />}
               tempo={fasesPassadas.tempo(g.col.status)} aberta={aberta}
-              onAlternar={() => setAbertas(s => { const n = new Set(s); aberta ? n.delete(g.col.status) : n.add(g.col.status); return n; })}>
-              <dl className="flex flex-col gap-3">{g.campos.map(c => blocoCampo(c, false))}</dl>
+              onAlternar={() => setAbertas(s => { const n = new Set(s); aberta ? n.delete(g.col.status) : n.add(g.col.status); return n; })}
+              podeEditar={podeEditar} editando={podeEditar && editandoAnt.has(g.col.status)}
+              onEditar={() => setEditandoAnt(s => { const n = new Set(s); n.has(g.col.status) ? n.delete(g.col.status) : n.add(g.col.status); return n; })}>
+              <dl className="flex flex-col gap-3">{g.campos.map(c => blocoCampo(c, podeEditar && editandoAnt.has(g.col.status)))}</dl>
             </CaixaFase>
           );
         })}
