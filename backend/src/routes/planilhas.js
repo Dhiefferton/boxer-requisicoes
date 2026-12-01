@@ -12,7 +12,8 @@
 // ============================================================
 import express from 'express';
 import { query } from '../config/db.js';
-import { sincronizarTemposPipefy, linhasSeparacao, linhasConferencia } from '../integrations/pipefyTempos.js';
+import { sincronizarTemposPipefy } from '../integrations/pipefyTempos.js';
+import { linhasSeparacaoTodas, linhasConferenciaTodas } from '../integrations/temposPedidos.js';
 import { sincronizarFaturamento, linhasFaturamento } from '../integrations/faturamentoZen.js';
 
 const router = express.Router();
@@ -138,9 +139,10 @@ router.get('/pecas', async (req, res) => {
   }
 });
 
-// ── Separação e Conferência (Pipefy "Peças p/ Envio") ─────────
-// Mesmas colunas dos relatórios "Almoxarifado - ... - Power Bi". Uma linha
-// por card (pedido com mais de 7 itens tem mais de um card).
+// ── Separação e Conferência ─────────────────────────────────
+// Mesmas colunas dos relatórios "Almoxarifado - ... - Power Bi". Até 30/11/2026 tudo
+// vem do Pipefy (uma linha por card). A partir de 01/12/2026: Expedição e Almoxarifado
+// pelo WMS, Lojinha e Orçamento pelas telas, o resto pelo Pipefy (integrations/temposPedidos.js).
 const periodo = (req) => ({
   desde: /^\d{4}-\d{2}-\d{2}$/.test(req.query.desde || '') ? req.query.desde : '2026-10-01',
   ate: /^\d{4}-\d{2}-\d{2}$/.test(req.query.ate || '') ? req.query.ate : '2999-12-31',
@@ -157,7 +159,7 @@ router.get('/separacao', async (req, res) => {
   const { desde, ate } = periodo(req);
   try {
     await atualizarDoPipefy();
-    const linhas = await linhasSeparacao(desde, ate);
+    const linhas = await linhasSeparacaoTodas(desde, ate);
     res.set('Cache-Control', 'no-store');
     res.json(linhas.map(x => ({
       'Número da Ordem de Separação': numeroOuTexto(x.ordem),
@@ -180,7 +182,7 @@ router.get('/conferencia', async (req, res) => {
   const { desde, ate } = periodo(req);
   try {
     await atualizarDoPipefy();
-    const linhas = await linhasConferencia(desde, ate);
+    const linhas = await linhasConferenciaTodas(desde, ate);
     res.set('Cache-Control', 'no-store');
     res.json(linhas.map(x => ({
       'Número da Ordem de Separação': numeroOuTexto(x.ordem),

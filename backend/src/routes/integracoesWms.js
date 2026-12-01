@@ -6,6 +6,7 @@ import { Router } from 'express';
 import { autenticarChave } from '../controllers/apiPublicaController.js';
 import { separacaoConcluidaWms } from '../controllers/lojinhaController.js';
 import { fotoCatalogo } from '../controllers/recebimentoImportacaoController.js';
+import { receberTemposWms } from '../integrations/temposPedidos.js';
 
 const router = Router();
 router.use(autenticarChave);
@@ -14,6 +15,15 @@ router.post('/separacao', (req, res, next) => {
     return res.status(403).json({ erro: 'Esta chave não tem a tela "lojinha".' });
   }
   return separacaoConcluidaWms(req, res, next);
+});
+
+// POST /api/integracoes/wms/tempos (01/12/2026) - tempos de separação e conferência das ordens
+// (planilhas Pedidos e Conferência). Mesma chave da separação da Lojinha.
+router.post('/tempos', (req, res, next) => {
+  if (!Array.isArray(req.chaveApi?.telas) || !req.chaveApi.telas.includes('lojinha')) {
+    return res.status(403).json({ erro: 'Esta chave não tem a tela "lojinha".' });
+  }
+  return receberTemposWms(req, res, next);
 });
 
 // GET /api/integracoes/wms/catalogo/:sku/foto?tam=mini (leitura) - foto do catálogo
