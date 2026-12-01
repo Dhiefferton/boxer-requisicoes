@@ -5,7 +5,7 @@
 // 01/12/2026, pedido do Dhiefferton. Cada origem vem de um lugar (a partir de TEMPOS_DESDE):
 //   - Expedição e Almoxarifado ........ WMS (o WMS manda pelo POST /api/integracoes/wms/tempos)
 //       Separação: bipagem das peças do almoxarifado; Conferência: conferência de embarque.
-//   - Lojinha ......................... tela da Lojinha (coluna Em Separação / Em Conferência)
+//   - Lojinha ......................... campos do card da Lojinha (Em Separação / Em Conferência)
 //   - Orçamento ....................... tela do Orçamento (coluna Separando)
 //   - Suporte, Loja faturada e o resto  Pipefy (pipe Peças p/ Envio), como antes
 // Antes de TEMPOS_DESDE tudo continua vindo do Pipefy. Uma ordem que veio do WMS ou das telas
@@ -81,6 +81,29 @@ async function periodosTela({ movimentos, pedidos, status, desde, ate }) {
   return r.rows;
 }
 
+// Lojinha: campos do card (coluna Em Separação: início, término, colaboradores; coluna Em Conferência:
+// início, término, conferente, foi separado correto?, quais erros). Os ids dos campos vêm da configuração.
+const semAcento = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+async function cardsLojinha() {
+  const campos = (await query(`SELECT id, coluna, tipo, rotulo, pipefy_campo FROM loj_campos WHERE ativo AND coluna IN ('separacao', 'conferencia')`)).rows;
+  const id = (c) => (c ? (c.pipefy_campo || `bx_${c.id}`) : null);
+  const achar = (coluna, tipo, re) => id(campos.find((c) => c.coluna === coluna && (!tipo || c.tipo === tipo) && re.test(semAcento(c.rotulo))));
+  const k = {
+    sepIni: achar('separacao', 'datahora', /inicio/), sepFim: achar('separacao', 'datahora', /termino|fim/),
+    sep: achar('separacao', null, /colaborador|separador/),
+    confIni: achar('conferencia', 'datahora', /inicio/), confFim: achar('conferencia', 'datahora', /termino|fim/),
+    conf: achar('conferencia', null, /conferente/), ok: achar('conferencia', null, /separado correto/), erros: achar('conferencia', null, /erros/),
+  };
+  const r = await query(`SELECT zen_ordem_separacao_id::text AS ordem, campos FROM lojinha_boxer_pedidos WHERE zen_ordem_separacao_id IS NOT NULL AND campos IS NOT NULL`);
+  const v = (c, key) => { const x = key ? c[key] : null; const t = String(x ?? '').replace(/[\[\]"]/g, '').trim(); return t || null; };
+  const data = (t) => { const m = /^(\d{2})\/(\d{2})\/(\d{4})(?:\s+(\d{2}):(\d{2})(?::(\d{2}))?)?/.exec(t || ''); return m ? `${m[3]}-${m[2]}-${m[1]}T${m[4] || '00'}:${m[5] || '00'}:${m[6] || '00'}` : null; };
+  return r.rows.map(({ ordem, campos: c }) => ({
+    ordem, sepIni: data(v(c, k.sepIni)), sepFim: data(v(c, k.sepFim)), separador: v(c, k.sep),
+    confIni: data(v(c, k.confIni)), confFim: data(v(c, k.confFim)), conferente: v(c, k.conf), ok: v(c, k.ok), erros: v(c, k.erros),
+  }));
+}
+const dentro = (txt, desde, ate) => { const d = String(txt || '').slice(0, 10); return !!d && d >= desde && d <= ate && d >= TEMPOS_DESDE; };
+
 async function wmsPorTipo(tipo) {
   await garantirEstrutura();
   const r = await query(
@@ -113,9 +136,15 @@ export async function linhasSeparacaoTodas(desde, ate) {
       separado_correto: null, erros_separacao: null, origem: ORIGEM_WMS[w.perfil] });
     ordensNovas.add(String(w.ordem));
   }
-  // Lojinha e Orçamento: telas (horário e separador do WMS quando a ordem passou por lá)
+  // Lojinha: campos do card (separador do WMS quando o campo está vazio)
+  for (const c of await cardsLojinha()) {
+    if (ordensNovas.has(c.ordem) || !dentro(c.sepIni || c.sepFim, desde, ate)) continue;
+    linhas.push({ ordem: c.ordem, inicio: c.sepIni, fim: c.sepFim, separador: c.separador || wms.get(c.ordem)?.colaborador || null,
+      separado_correto: c.ok, erros_separacao: c.erros, origem: 'LOJINHA' });
+    ordensNovas.add(c.ordem);
+  }
+  // Orçamento: tela (coluna Separando; horário e separador do WMS quando a ordem passou por lá)
   const telas = [
-    { origem: 'LOJINHA', movimentos: 'loj_movimentos', pedidos: 'lojinha_boxer_pedidos', status: 'separacao' },
     { origem: 'ORÇAMENTO', movimentos: 'pedidos_orcamento_movimentos', pedidos: 'pedidos_orcamento', status: 'separando' },
   ];
   for (const t of telas) {
@@ -147,10 +176,10 @@ export async function linhasConferenciaTodas(desde, ate) {
     linhas.push({ ordem: w.ordem, inicio: w.inicio_txt, fim: w.termino_txt, conferente: w.colaborador, origem: ORIGEM_WMS[w.perfil] });
     ordensNovas.add(String(w.ordem));
   }
-  for (const p of await periodosTela({ movimentos: 'loj_movimentos', pedidos: 'lojinha_boxer_pedidos', status: 'conferencia', desde, ate })) {
-    if (ordensNovas.has(p.ordem)) continue;
-    linhas.push({ ordem: p.ordem, inicio: txtLocal(p.entrou), fim: txtLocal(p.saiu), conferente: p.usuario || null, origem: 'LOJINHA' });
-    ordensNovas.add(p.ordem);
+  for (const c of await cardsLojinha()) {
+    if (ordensNovas.has(c.ordem) || !dentro(c.confIni || c.confFim, desde, ate)) continue;
+    linhas.push({ ordem: c.ordem, inicio: c.confIni, fim: c.confFim, conferente: c.conferente, origem: 'LOJINHA' });
+    ordensNovas.add(c.ordem);
   }
   // ordens do Orçamento/Lojinha que vieram pela tela também saem do Pipefy (separação marcou a ordem)
   const sepNovas = new Set((await periodosTela({ movimentos: 'pedidos_orcamento_movimentos', pedidos: 'pedidos_orcamento', status: 'separando', desde, ate })).map((p) => p.ordem));
