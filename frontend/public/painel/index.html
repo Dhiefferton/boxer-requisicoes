@@ -2260,11 +2260,22 @@ function sLogistica(ym){
   var cam = noMes('cam', ym), rodo = sum(cam, function(r){ return r.rodo; }), real = sum(cam, function(r){ return r.cam; }), sav = rodo - real;
   var tr = noMes('tr', ym, 'ym'), fat = sum(tr, function(r){ return r.nf; }), fr = sum(tr, function(r){ return r.fr; }), p = fat ? fr/fat : null, m = meta('tr_pct', 0.03);
   var porTp = grp(tr, function(r){ return r.tp; }, function(r){ return r.fr; }).map(function(x){ var nf = sum(tr.filter(function(r){ return (r.tp||'N/I')===x[0]; }), function(r){ return r.nf; }); return [x[0], x[1], nf ? x[1]/nf : null]; });
+  // Saving mês a mês do caminhão (02/12/2026, pedido do Dhiefferton): jan–dez do ano do mês escolhido.
+  // Barra = saving em R$ mil (custo transportadora − custo próprio; vermelho = déficit), em cima = economia em %.
+  var anoC = ym.slice(0,4), mesesC = [];
+  for (var mc=1; mc<=12; mc++){ var ymc = anoC+'-'+(mc<10?'0':'')+mc, ac = noMes('cam', ymc), rc = sum(ac, function(r){ return r.rodo; }), cc = sum(ac, function(r){ return r.cam; }); mesesC.push([ymc, rc - cc, rc ? (rc-cc)/rc : null, ac.length]); }
+  var mxC = Math.max.apply(null, mesesC.map(function(x){ return Math.abs(x[1]); }).concat([1]));
+  var milC = function(v){ return (Math.round(v/100)/10).toLocaleString('pt-BR', { maximumFractionDigits: Math.abs(v)>=10000 ? 0 : 1 }); };
+  var savMes = '<div class="rr-sub">Saving mês a mês — '+anoC+' <span style="font-weight:600;letter-spacing:0;text-transform:none">· saving em R$ mil e economia em %</span></div><div class="rr-3m rr-ano rr-cfmes"><div class="rr-cols">'
+    + mesesC.map(function(x){ var vazio = !x[3], atual = x[0]===ym, neg = x[1] < 0;
+        return '<div class="'+(vazio ? 'vazio' : '')+(atual ? ' atual' : '')+'"><em class="p" style="color:'+(vazio ? 'transparent' : neg ? '#dc2626' : '#16a34a')+'">'+(vazio ? '·' : pct(x[2], 1))+'</em><b>'+(vazio ? '' : milC(x[1]))+'</b>'
+          + '<i style="height:'+(vazio ? '2px' : 'max(3px, calc((100% - 64px) * '+(Math.abs(x[1])/mxC).toFixed(3)+'))')+(neg ? ';background:'+(atual ? '#dc2626' : '#fca5a5')+' !important' : '')+'"></i><span>'+esc(ymCurto(x[0]).slice(0,3))+'</span></div>'; }).join('')
+    + '</div></div>';
   var caminhao = caixa('Caminhão Truck — '+ymTxt(ym), '<div class="rr-row2 rr-tiles">'
     + mini(brl(rodo), 'custo transportadora · se terceirizado')+mini(brl(real), 'custo real (próprio)')
     + mini(n0(cam.length), 'rotas realizadas')+mini(rodo ? pct(sav/rodo) : '—', 'economia sobre o frete')+'</div>'
     + '<div class="rr-alerta '+(sav>=0 ? 'ok' : 'bad')+'"><b>'+(sav>=0 ? 'Saving' : 'Déficit')+' '+esc(ymTxt(ym))+': '+brl(Math.abs(sav))+(sav>=0 ? ' (superávit)' : '')+'</b>'
-    + '<span>'+n0(cam.length)+' rotas no mês: custo próprio '+brl(real)+' contra '+brl(rodo)+' na transportadora.</span></div>');
+    + '<span>'+n0(cam.length)+' rotas no mês: custo próprio '+brl(real)+' contra '+brl(rodo)+' na transportadora.</span></div>'+savMes, 'rr-frete');
   var tabela = '<table class="rr-tb"><tr><th>Transportadora</th><th>R$ Frete</th><th>% Frete/NF</th><th>Status</th></tr>'
     + porTp.map(function(x){ var ok = x[2]!=null && x[2]<=m; return '<tr><td>'+esc(x[0])+'</td><td>'+brl(x[1])+'</td><td class="'+(ok ? 'ok' : 'bad')+'">'+pct(x[2], 2)+'</td><td class="'+(ok ? 'ok' : 'bad')+'">'+(ok ? '✓ OK' : '⚠ Acima')+'</td></tr>'; }).join('')+'</table>';
   // Conta frete mês a mês (02/12/2026, pedido do Dhiefferton): mesmo gráfico da página Transportadoras,
@@ -2272,15 +2283,15 @@ function sLogistica(ym){
   var anoF = ym.slice(0,4), mesesF = [];
   for (var mf=1; mf<=12; mf++){ var ymf = anoF+'-'+(mf<10?'0':'')+mf, af = noMes('tr', ymf, 'ym'), frf = sum(af, function(r){ return r.fr; }), nff = sum(af, function(r){ return r.nf; }); mesesF.push([ymf, af.length ? frf : 0, nff ? frf/nff : null, af.length]); }
   var mxF = Math.max.apply(null, mesesF.map(function(x){ return x[1]; }).concat([1]));
-  var milF = function(v){ return v>=1000 ? Math.round(v/1000).toLocaleString('pt-BR')+' mil' : n0(v); };
-  var cfMes = '<div class="rr-sub">Conta frete mês a mês — '+anoF+'</div><div class="rr-3m rr-ano rr-cfmes"><div class="rr-cols">'
+  var milF = function(v){ return (Math.round(v/100)/10).toLocaleString('pt-BR', { maximumFractionDigits: v>=10000 ? 0 : 1 }); };
+  var cfMes = '<div class="rr-sub">Conta frete mês a mês — '+anoF+' <span style="font-weight:600;letter-spacing:0;text-transform:none">· frete em R$ mil e % sobre as notas</span></div><div class="rr-3m rr-ano rr-cfmes"><div class="rr-cols">'
     + mesesF.map(function(x){ var vazio = !x[3], atual = x[0]===ym, ok = x[2]!=null && x[2]<=m;
         return '<div class="'+(vazio ? 'vazio' : '')+(atual ? ' atual' : '')+'"><em class="p" style="color:'+(vazio ? 'transparent' : ok ? '#16a34a' : '#dc2626')+'">'+(vazio ? '·' : pct(x[2], 1))+'</em><b>'+(vazio ? '' : milF(x[1]))+'</b>'
-          + '<i style="height:'+(vazio ? '2px' : 'max(3px, calc('+(x[1]/mxF*100).toFixed(1)+'% - 64px))')+'"></i><span>'+esc(ymCurto(x[0]).slice(0,3))+'</span></div>'; }).join('')
+          + '<i style="height:'+(vazio ? '2px' : 'max(3px, calc((100% - 64px) * '+(x[1]/mxF).toFixed(3)+'))')+'"></i><span>'+esc(ymCurto(x[0]).slice(0,3))+'</span></div>'; }).join('')
     + '</div></div>';
   var frete = caixa('Conta frete transportadoras — '+ymTxt(ym), '<div class="rr-row2">'+mini(brl(fat), 'faturamento total')+mini(brl(fr), 'total frete')+'</div>'
-    + '<div class="rr-meta"><b>'+pct(p, 2)+'</b><span>% frete / nota</span><em class="'+(p!=null && p<=m ? 'ok' : 'bad')+'">'+(p!=null && p<=m ? '✓ Abaixo da meta' : '⚠ Acima da meta')+'</em><small>Meta: '+pct(m, 2)+'</small></div>'+tabela+cfMes);
-  return slide(cabecalho('Logística', 'Caminhão Truck  ·  Conta Frete Transportadoras', ym)+'<div class="rr-g2">'+caminhao+frete+'</div>');
+    + '<div class="rr-meta"><b>'+pct(p, 2)+'</b><span>% frete / nota</span><em class="'+(p!=null && p<=m ? 'ok' : 'bad')+'">'+(p!=null && p<=m ? '✓ Abaixo da meta' : '⚠ Acima da meta')+'</em><small>Meta: '+pct(m, 2)+'</small></div>'+tabela+cfMes, 'rr-frete');
+  return slide(cabecalho('Logística', 'Caminhão Truck  ·  Conta Frete Transportadoras', ym)+'<div class="rr-g2 rr-log">'+caminhao+frete+'</div>');
 }
 function sCorreios(ym){
   var co = noMes('co', ym, 'ym'), qt = sum(co, function(r){ return r.qt; }), vl = sum(co, function(r){ return r.vl; }), vd = sum(co, function(r){ return r.vd; });
@@ -2377,7 +2388,7 @@ var css = ''
 + '.rr-tb td.ok{ color:#059669; font-weight:700 }.rr-tb td.bad{ color:#d97706; font-weight:700 }'
 + '.rr-3m .rr-cols{ display:flex; gap:26px; align-items:flex-end; height:170px; padding:0 8px }.rr-3m .rr-cols div{ flex:1; height:100%; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; gap:4px }.rr-3m b{ font-size:12px; font-family:"JetBrains Mono", ui-monospace, monospace }.rr-3m i{ display:block; width:70%; background:#1d4ed8; border-radius:3px 3px 0 0 }.rr-3m span{ font-size:11px; color:var(--mute) }'
 + '.rr-3m em{ font-style:normal; font-size:11px; color:var(--mute); white-space:nowrap }.rr-3m em.p{ font-weight:700; color:#d97706; font-family:"JetBrains Mono", ui-monospace, monospace }.rr-ano .rr-cols{ gap:6px !important; padding:0 2px; flex:1; min-height:170px }.rr-ano .rr-cols div{ min-width:0 }.rr-ano i{ width:78% !important; background:#93c5fd !important }.rr-ano .atual i{ background:#1d4ed8 !important }.rr-ano .atual span{ color:var(--ink); font-weight:700 }.rr-ano b{ font-size:11px !important }.rr-ano em.p{ font-size:10.5px !important; color:#16a34a }.rr-ano .vazio span{ opacity:.5 }'
-+ '.rr-cfmes{ margin-top:6px }.rr-cfmes .rr-cols{ height:150px; min-height:150px !important }' + '.rr-totais{ color:var(--mute); font-size:14px; line-height:1.6; margin-top:12px }.rr-g2c{ display:grid; grid-template-columns:1.8fr 1fr; gap:14px; margin-top:14px; align-items:stretch }.rr-g2c .rr-3m{ display:flex; flex-direction:column }.rr-g2c .rr-3m .rr-cols{ flex:1; min-height:150px }'
++ '.rr-cfmes{ margin-top:6px }.rr-cfmes .rr-cols{ height:170px; min-height:170px !important }.rr-cfmes .rr-cols div{ overflow:visible }.rr-cfmes b, .rr-cfmes em{ white-space:nowrap }' + 'body.rr-pres .rr-body .rr-log{ flex:1; min-height:0; align-items:stretch }body.rr-pres .rr-log .rr-frete{ display:flex; flex-direction:column; min-height:0; overflow:hidden }' + 'body.rr-pres .rr-frete .rr-row2{ gap:1vh 1.4vw }body.rr-pres .rr-frete .rr-meta{ margin:1vh 0 .6vh }body.rr-pres .rr-frete .rr-tb td{ padding:.45vh .5vw }body.rr-pres .rr-frete .rr-tb th{ padding:.6vh .5vw }' + 'body.rr-pres .rr-frete .rr-sub{ margin:1.4vh 0 .4vh }body.rr-pres .rr-cfmes{ flex:1; min-height:0; display:flex; margin-top:0 }body.rr-pres .rr-cfmes .rr-cols{ flex:1; height:auto !important; min-height:0 !important; gap:.5vw !important }' + 'body.rr-pres .rr-cfmes em.p{ font-size:max(11px, .75vw) !important }body.rr-pres .rr-cfmes b{ font-size:max(10px, .7vw) !important }body.rr-pres .rr-cfmes span{ font-size:max(11px, .75vw) }' + '.rr-totais{ color:var(--mute); font-size:14px; line-height:1.6; margin-top:12px }.rr-g2c{ display:grid; grid-template-columns:1.8fr 1fr; gap:14px; margin-top:14px; align-items:stretch }.rr-g2c .rr-3m{ display:flex; flex-direction:column }.rr-g2c .rr-3m .rr-cols{ flex:1; min-height:150px }'
 + '.rr-foot{ position:absolute; left:26px; right:26px; bottom:14px; display:flex; justify-content:space-between; font-size:11px; color:var(--mute) }'
 + '.rr-capa{ background:#0b1325; color:#fff; min-height:340px; border-color:#0b1325 }.rr-capa::before{ border-bottom:0; margin-bottom:0 }.rr-capa-in{ padding:18px 8px 40px }'
 + '.rr-tag{ display:inline-block; background:#e11d2e; color:#fff; font-size:11px; font-weight:800; letter-spacing:.14em; text-transform:uppercase; border-radius:999px; padding:7px 22px }'
