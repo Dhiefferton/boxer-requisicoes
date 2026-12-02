@@ -17,6 +17,11 @@ import { query } from '../config/db.js';
 import { linhasSeparacao as pipefySeparacao, linhasConferencia as pipefyConferencia } from './pipefyTempos.js';
 
 export const TEMPOS_DESDE = /^\d{4}-\d{2}-\d{2}$/.test(process.env.TEMPOS_PEDIDOS_DESDE || '') ? process.env.TEMPOS_PEDIDOS_DESDE : '2026-12-01';
+// 02/12/2026: Lojinha, Orçamento e Almoxarifado (WMS) entram desde novembro - antes disso só o Pipefy.
+// Expedição (Comercial) continua do Pipefy até TEMPOS_DESDE e do WMS depois. Uma ordem nunca repete:
+// se veio da tela/WMS, a linha do Pipefy dela não entra.
+export const TELAS_DESDE = /^\d{4}-\d{2}-\d{2}$/.test(process.env.TEMPOS_TELAS_DESDE || '') ? process.env.TEMPOS_TELAS_DESDE : '2026-11-01';
+const desdeDoPerfil = (perfil) => (perfil === 'EXPEDICAO' ? TEMPOS_DESDE : TELAS_DESDE);
 const ORIGEM_WMS = { EXPEDICAO: 'COMERCIAL', ALMOXARIFADO: 'ALMOXARIFADO' };
 const LOCAL = (col) => `to_char(${col} AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM-DD"T"HH24:MI:SS')`;
 
@@ -77,7 +82,7 @@ async function periodosTela({ movimentos, pedidos, status, desde, ate }) {
        LEFT JOIN sai s ON s.pedido_id = e.pedido_id AND s.saiu >= e.entrou
       WHERE p.zen_ordem_separacao_id IS NOT NULL
         AND (e.entrou AT TIME ZONE 'America/Sao_Paulo')::date BETWEEN GREATEST($2::date, $4::date) AND $3::date`,
-    [status, desde, ate, TEMPOS_DESDE]);
+    [status, desde, ate, TELAS_DESDE]);
   return r.rows;
 }
 
@@ -102,7 +107,7 @@ async function cardsLojinha() {
     confIni: data(v(c, k.confIni)), confFim: data(v(c, k.confFim)), conferente: v(c, k.conf), ok: v(c, k.ok), erros: v(c, k.erros),
   }));
 }
-const dentro = (txt, desde, ate) => { const d = String(txt || '').slice(0, 10); return !!d && d >= desde && d <= ate && d >= TEMPOS_DESDE; };
+const dentro = (txt, desde, ate) => { const d = String(txt || '').slice(0, 10); return !!d && d >= desde && d <= ate && d >= TELAS_DESDE; };
 
 async function wmsPorTipo(tipo) {
   await garantirEstrutura();
@@ -125,13 +130,13 @@ const porInicio = (a, b) => String(a.inicio || '').localeCompare(String(b.inicio
 // Linhas de Separação de todas as origens (mesmas colunas da API antiga)
 export async function linhasSeparacaoTodas(desde, ate) {
   const wms = await wmsPorTipo('separacao');
-  const noPeriodo = (d) => { const dia = diaLocal(d); return dia >= desde && dia <= ate && dia >= TEMPOS_DESDE; };
+  const noPeriodo = (d, perfil) => { const dia = diaLocal(d); return dia >= desde && dia <= ate && dia >= desdeDoPerfil(perfil); };
   const linhas = [];
   const ordensNovas = new Set();
 
   // Expedição e Almoxarifado: WMS
   for (const w of wms.values()) {
-    if (!ORIGEM_WMS[w.perfil] || !noPeriodo(w.inicio)) continue;
+    if (!ORIGEM_WMS[w.perfil] || !noPeriodo(w.inicio, w.perfil)) continue;
     linhas.push({ ordem: w.ordem, inicio: w.inicio_txt, fim: w.termino_txt, separador: w.colaborador,
       separado_correto: null, erros_separacao: null, origem: ORIGEM_WMS[w.perfil] });
     ordensNovas.add(String(w.ordem));
@@ -156,10 +161,10 @@ export async function linhasSeparacaoTodas(desde, ate) {
       ordensNovas.add(p.ordem);
     }
   }
-  // Pipefy: tudo antes de TEMPOS_DESDE; depois, só o que não veio do WMS/telas e não é Comercial
+  // Pipefy: o que não veio do WMS/telas; Comercial só até TEMPOS_DESDE (depois vem do WMS)
   for (const x of await pipefySeparacao(desde, ate)) {
     const novo = String(x.inicio || '').slice(0, 10) >= TEMPOS_DESDE;
-    if (novo && (ordensNovas.has(String(x.ordem)) || String(x.origem || '').toUpperCase() === 'COMERCIAL')) continue;
+    if (ordensNovas.has(String(x.ordem)) || (novo && String(x.origem || '').toUpperCase() === 'COMERCIAL')) continue;
     linhas.push(x);
   }
   return linhas.sort(porInicio).map((x) => ({ ...x, ordem: ordemNum(x.ordem) }));
@@ -168,11 +173,11 @@ export async function linhasSeparacaoTodas(desde, ate) {
 // Linhas de Conferência de todas as origens (Orçamento não tem coluna de conferência)
 export async function linhasConferenciaTodas(desde, ate) {
   const wms = await wmsPorTipo('conferencia');
-  const noPeriodo = (d) => { const dia = diaLocal(d); return dia >= desde && dia <= ate && dia >= TEMPOS_DESDE; };
+  const noPeriodo = (d, perfil) => { const dia = diaLocal(d); return dia >= desde && dia <= ate && dia >= desdeDoPerfil(perfil); };
   const linhas = [];
   const ordensNovas = new Set();
   for (const w of wms.values()) {
-    if (!ORIGEM_WMS[w.perfil] || !noPeriodo(w.inicio)) continue;
+    if (!ORIGEM_WMS[w.perfil] || !noPeriodo(w.inicio, w.perfil)) continue;
     linhas.push({ ordem: w.ordem, inicio: w.inicio_txt, fim: w.termino_txt, conferente: w.colaborador, origem: ORIGEM_WMS[w.perfil] });
     ordensNovas.add(String(w.ordem));
   }
@@ -185,7 +190,7 @@ export async function linhasConferenciaTodas(desde, ate) {
   const sepNovas = new Set((await periodosTela({ movimentos: 'pedidos_orcamento_movimentos', pedidos: 'pedidos_orcamento', status: 'separando', desde, ate })).map((p) => p.ordem));
   for (const x of await pipefyConferencia(desde, ate)) {
     const novo = String(x.inicio || '').slice(0, 10) >= TEMPOS_DESDE;
-    if (novo && (ordensNovas.has(String(x.ordem)) || sepNovas.has(String(x.ordem)) || String(x.origem || '').toUpperCase() === 'COMERCIAL')) continue;
+    if (ordensNovas.has(String(x.ordem)) || sepNovas.has(String(x.ordem)) || (novo && String(x.origem || '').toUpperCase() === 'COMERCIAL')) continue;
     linhas.push(x);
   }
   return linhas.sort(porInicio).map((x) => ({ ...x, ordem: ordemNum(x.ordem) }));
