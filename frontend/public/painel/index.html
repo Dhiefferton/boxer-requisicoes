@@ -2277,7 +2277,8 @@ function sLogistica(ym){
     + '<div class="rr-alerta '+(sav>=0 ? 'ok' : 'bad')+'"><b>'+(sav>=0 ? 'Saving' : 'Déficit')+' '+esc(ymTxt(ym))+': '+brl(Math.abs(sav))+(sav>=0 ? ' (superávit)' : '')+'</b>'
     + '<span>'+n0(cam.length)+' rotas no mês: custo próprio '+brl(real)+' contra '+brl(rodo)+' na transportadora.</span></div>'+savMes, 'rr-frete');
   var tabela = '<table class="rr-tb"><tr><th>Transportadora</th><th>R$ Frete</th><th>% Frete/NF</th><th>Status</th></tr>'
-    + porTp.map(function(x){ var ok = x[2]!=null && x[2]<=m; return '<tr><td>'+esc(x[0])+'</td><td>'+brl(x[1])+'</td><td class="'+(ok ? 'ok' : 'bad')+'">'+pct(x[2], 2)+'</td><td class="'+(ok ? 'ok' : 'bad')+'">'+(ok ? '✓ OK' : '⚠ Acima')+'</td></tr>'; }).join('')+'</table>';
+    + porTp.map(function(x){ var ok = x[2]!=null && x[2]<=m; return '<tr><td>'+esc(x[0])+'</td><td>'+brl(x[1])+'</td><td class="'+(ok ? 'ok' : 'bad')+'">'+pct(x[2], 2)+'</td><td class="'+(ok ? 'ok' : 'bad')+'">'+(ok ? '✓ OK' : '⚠ Acima')+'</td></tr>'; }).join('')
+    + (porTp.length ? '' : '<tr><td colspan="4" style="color:var(--mute);font-style:italic">Sem lançamentos de frete em '+esc(ymTxt(ym))+' ainda (importe a planilha das transportadoras ou escolha outro mês).</td></tr>')+'</table>';
   // Conta frete mês a mês (02/12/2026, pedido do Dhiefferton): mesmo gráfico da página Transportadoras,
   // jan–dez do ano do mês escolhido. Barra = frete (R$), em cima = conta frete % (frete ÷ valor das notas).
   var anoF = ym.slice(0,4), mesesF = [];
