@@ -335,7 +335,11 @@ router.get('/recebimento-pecas', async (req, res) => {
       'Data prevista para liberação': x.fim || null,
       Sistema: 'WMS',
     }));
-    const tudo = [...operacoesFinal, ...doWms].sort((a, b) =>
+    // Só notas já conferidas (02/12/2026, pedido do Dhiefferton): a NF entra quando TODAS as peças
+    // dela estão Liberado; nota ainda em conferência ou aguardando não vai pra planilha.
+    const juntas = [...operacoesFinal, ...doWms];
+    const nfAberta = new Set(juntas.filter((x) => x.Status !== 'Liberado').map((x) => String(x['Núm.  NF'] ?? '')));
+    const tudo = juntas.filter((x) => !nfAberta.has(String(x['Núm.  NF'] ?? ''))).sort((a, b) =>
       String(a['Data chegada almoxarifado'] || '').localeCompare(String(b['Data chegada almoxarifado'] || ''))
       || String(a['Núm.  NF'] ?? '').localeCompare(String(b['Núm.  NF'] ?? '')));
     res.set('Cache-Control', 'no-store');
