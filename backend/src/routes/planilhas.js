@@ -233,6 +233,119 @@ router.get('/faturamento-sync', async (req, res) => {
   catch (e) { res.status(502).json({ erro: e.message }); }
 });
 
+// ── Recebimento Peças e Acessórios (02/12/2026) ─────────────
+// GET /api/planilhas/recebimento-pecas?chave=...&desde=AAAA-MM-DD
+// Dois sistemas: tela Recebimento / Importação do Operações (rec_imp_*) + tela de Recebimento /
+// Importação do WMS (ver recebimentoDoWms). Operações: uma linha por peça das NFs de importação
+// (mesmas colunas da tabela "Controle" da planilha) + as peças extras lançadas na tela.
+//   Data chegada ...... 1ª foto/conferência da nota (sem nada ainda: data da NF)
+//   Início / final .... 1ª foto ou conferência da peça / quando foi marcada Conferido ou Divergente
+//   Check ............. OK (Conferido) · Divergente
+//   Status ............ Liberado (marcada) · Em conferência (só foto) · Aguardando conferência
+//   Data prevista ..... = data final
+// NF sem número (em digitação) e cancelada não entram. "Grupo de Produtos" vai vazio: a planilha
+// completa pelo histórico.
+// WMS (tela de Recebimento / Importação do coletor): GET /planilhas/recebimento-pecas do boxer-wms-api,
+// com BOXER_WMS_API_URL + FROTAS_API_SECRET. Falhou: segue só com o Operações (e avisa no log).
+async function recebimentoDoWms(desde) {
+  const base = process.env.BOXER_WMS_API_URL, segredo = process.env.FROTAS_API_SECRET;
+  if (!base || !segredo) return [];
+  try {
+    const r = await fetch(`${base.replace(/\/$/, '')}/planilhas/recebimento-pecas?desde=${desde}`,
+      { headers: { Authorization: `Bearer ${segredo}` }, signal: AbortSignal.timeout(25000) });
+    const linhas = await r.json().catch(() => null);
+    if (!r.ok || !Array.isArray(linhas)) { console.error('[Planilhas] recebimento WMS respondeu', r.status); return []; }
+    return linhas;
+  } catch (e) { console.error('[Planilhas] recebimento WMS:', e.message); return []; }
+}
+
+router.get('/recebimento-pecas', async (req, res) => {
+  if (!chaveOk(req)) return res.status(401).json({ erro: 'Chave inválida.' });
+  const desde = /^\d{4}-\d{2}-\d{2}$/.test(req.query.desde || '') ? req.query.desde : '2026-09-01';
+  const dia = (c) => `to_char(${c} AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM-DD')`;
+  try {
+    const r = await query(
+      `WITH notas AS (
+         SELECT n.nf_erp_id, n.numero, n.data_nota, n.itens,
+                LEAST((SELECT MIN(f.created_at) FROM rec_imp_fotos f WHERE f.nf_erp_id = n.nf_erp_id),
+                      (SELECT MIN(i.atualizado_em) FROM rec_imp_itens i WHERE i.nf_erp_id = n.nf_erp_id AND i.situacao IS NOT NULL),
+                      (SELECT MIN(e.created_at) FROM rec_imp_extras e WHERE e.nf_erp_id = n.nf_erp_id)) AS primeira
+           FROM rec_imp_notas n
+          WHERE COALESCE(n.numero, '') <> '' AND COALESCE(n.status_fiscal, '') <> 'CANCELED'
+            AND jsonb_array_length(n.itens) > 0 AND n.data_nota >= $1::date
+       ), pecas AS (
+         SELECT n.*, x.item_erp_id, x.sku, x.descricao, x.quantidade,
+                s.situacao, s.observacao, s.atualizado_em AS marcado_em,
+                (SELECT MIN(f.created_at) FROM rec_imp_fotos f WHERE f.item_erp_id = x.item_erp_id) AS foto_em
+           FROM notas n
+           CROSS JOIN LATERAL jsonb_to_recordset(n.itens) AS x(item_erp_id bigint, sku text, descricao text, quantidade numeric)
+           LEFT JOIN rec_imp_itens s ON s.item_erp_id = x.item_erp_id
+       )
+       SELECT numero, COALESCE(${dia('primeira')}, to_char(data_nota, 'YYYY-MM-DD')) AS chegada,
+              ${dia(`LEAST(foto_em, CASE WHEN situacao IS NOT NULL THEN marcado_em END)`)} AS inicio,
+              sku, descricao, quantidade, situacao, observacao,
+              CASE WHEN situacao IS NOT NULL THEN ${dia('marcado_em')} END AS fim,
+              (foto_em IS NOT NULL) AS tem_foto, false AS extra, item_erp_id AS ordem
+         FROM pecas
+       UNION ALL
+       SELECT n.numero, COALESCE(${dia('n.primeira')}, to_char(n.data_nota, 'YYYY-MM-DD')),
+              ${dia('e.created_at')}, e.sku, e.descricao, e.quantidade, 'divergente',
+              TRIM(BOTH ' ' FROM 'Peça a mais (não está na NF). ' || COALESCE(e.observacao, '')),
+              ${dia('e.created_at')}, true, true, 9000000000 + e.id
+         FROM rec_imp_extras e JOIN notas n ON n.nf_erp_id = e.nf_erp_id
+        ORDER BY 2, 1, 12`, [desde]);
+    const num = (v) => { const t = String(v ?? '').trim(); return /^\d+$/.test(t) ? Number(t) : (t || null); };
+    const wms = await recebimentoDoWms(desde);
+    const operacoes = r.rows.map((x) => ({
+      'Data chegada almoxarifado': x.chegada,
+      'Núm.  NF': num(x.numero),
+      ' Data inicio da conferência': x.inicio || null,
+      'Código': num(x.sku),
+      'Descrição': x.descricao || null,
+      'Quantidade': Number(x.quantidade) || 0,
+      'Check': x.situacao === 'conferido' ? 'OK' : x.situacao === 'divergente' ? 'Divergente' : null,
+      'Grupo de Produtos': null,
+      'Observação': (x.observacao || '').trim() || null,
+      'Data final da conferêcia': x.fim || null,
+      'Status': x.situacao ? 'Liberado' : x.tem_foto ? 'Em conferência' : 'Aguardando conferência',
+      'Data prevista para liberação': x.fim || null,
+      Sistema: 'Operações',
+    }));
+    // Os dois sistemas: a mesma peça (NF + código) que está na tela do Operações (foto/conferência
+    // contra o catálogo) vale pelo Operações; o que só está no WMS (ex.: NF ou peça que não passou
+    // pela tela do Operações, itens ALM, conferência por caixas do Almoxarifado vertical) entra pelo WMS.
+    const chave = (nf, cod) => `${String(nf ?? '').trim()}|${String(cod ?? '').trim().toUpperCase()}`;
+    // Peça ainda sem nada no Operações (Aguardando conferência) que o WMS já recebeu: vale o WMS.
+    const comAtividade = new Set(operacoes.filter((x) => x.Status !== 'Aguardando conferência').map((x) => chave(x['Núm.  NF'], x['Código'])));
+    const noWms = new Set(wms.filter((x) => x.nf != null).map((x) => chave(x.nf, x.codigo)));
+    const operacoesFinal = operacoes.filter((x) => comAtividade.has(chave(x['Núm.  NF'], x['Código'])) || !noWms.has(chave(x['Núm.  NF'], x['Código'])));
+    const noOperacoes = new Set(operacoesFinal.map((x) => chave(x['Núm.  NF'], x['Código'])));
+    const doWms = wms.filter((x) => x.nf != null && !noOperacoes.has(chave(x.nf, x.codigo))).map((x) => ({
+      'Data chegada almoxarifado': x.chegada,
+      'Núm.  NF': x.nf,
+      ' Data inicio da conferência': x.inicio || null,
+      'Código': x.codigo,
+      'Descrição': x.descricao || null,
+      'Quantidade': Number(x.quantidade) || 0,
+      'Check': x.check || null,
+      'Grupo de Produtos': null,
+      'Observação': x.observacao || null,
+      'Data final da conferêcia': x.fim || null,
+      'Status': x.status || null,
+      'Data prevista para liberação': x.fim || null,
+      Sistema: 'WMS',
+    }));
+    const tudo = [...operacoesFinal, ...doWms].sort((a, b) =>
+      String(a['Data chegada almoxarifado'] || '').localeCompare(String(b['Data chegada almoxarifado'] || ''))
+      || String(a['Núm.  NF'] ?? '').localeCompare(String(b['Núm.  NF'] ?? '')));
+    res.set('Cache-Control', 'no-store');
+    res.json(tudo);
+  } catch (e) {
+    console.error('[Planilhas] recebimento-pecas:', e.message);
+    res.status(500).json({ erro: 'Erro ao gerar os dados da planilha.' });
+  }
+});
+
 // GET /api/planilhas/insumos/excluidos?chave=... — códigos das categorias
 // que não entram na planilha (Partes e Peças, Máquinas). A planilha usa
 // para tirar esses códigos também do histórico digitado à mão.
