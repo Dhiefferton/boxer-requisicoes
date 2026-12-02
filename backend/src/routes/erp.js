@@ -1,3 +1,4 @@
+import { sincronizarFaturamento } from '../integrations/faturamentoZen.js';
 import express from 'express';
 import { statusSyncErp, forcerSync, debugEstoquePorCodigo } from '../jobs/syncErpEstoque.js';
 import { getToken } from '../integrations/erpZen.js';
@@ -563,7 +564,12 @@ router.get('/cron', async (req, res) => {
       const sync = await sincronizarSaidas({ intervaloMs: 0, limiteMs: 20000 });
       marketplace = { sync, relatorio: await garantirRelatorioSemanal() };
     } catch (e) { marketplace = { erro: e.message }; console.error('[Cron ERP] marketplace:', e.message); }
-    res.json({ sucesso: true, resultado, marketplace });
+    // Faturamento (planilha Faturamento.xlsx): copia as notas do Zen todo dia, mesmo sem ninguém
+    // atualizar a planilha (02/12/2026 - a cópia tinha parado em 09/11 porque só rodava no refresh).
+    let faturamento = null;
+    try { faturamento = await sincronizarFaturamento({ intervaloMs: 0, limiteMs: 25000 }); }
+    catch (e) { faturamento = { erro: e.message }; console.error('[Cron ERP] faturamento:', e.message); }
+    res.json({ sucesso: true, resultado, marketplace, faturamento });
   } catch (err) {
     console.error('[Cron ERP] Erro:', err.message);
     res.status(500).json({ sucesso: false, erro: err.message });

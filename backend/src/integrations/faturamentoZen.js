@@ -22,7 +22,7 @@ async function zenGet(caminho) {
   const token = await getToken();
   const r = await fetch(`${ZEN}${caminho}`, {
     headers: { Accept: 'application/json', Authorization: `Bearer ${token}`, tenant: 'boxer' },
-    signal: AbortSignal.timeout(30000),
+    signal: AbortSignal.timeout(40000),
   });
   if (!r.ok) throw new Error(`ZenERP ${caminho.split('?')[0]} → ${r.status}`);
   return r.json();
@@ -81,15 +81,25 @@ async function gravar(tipo, notas) {
      col(n => n.company?.id || null)]);
 }
 
-// Todas as notas de um dia (paginado)
+// Todas as notas de um dia (paginado). 02/12/2026: o Zen às vezes demora mais de 30 s numa página de
+// 100 notas (a cópia ficou parada em 26/11 por isso) - então a página começa em 50 e, se der tempo
+// esgotado, repete a mesma página com 20 e depois com 10 antes de desistir do dia.
 async function notasDoDia(recurso, dia) {
   const todas = [];
-  for (let first = 0; first < 5000; first += 100) {
-    const q = encodeURIComponent(`date=ge=${dia};date=le=${dia}`);
-    const pagina = await zenGet(`/fiscal/${recurso}?q=${q}&first=${first}&max=100`);
-    const lista = Array.isArray(pagina) ? pagina : [];
+  const q = encodeURIComponent(`date=ge=${dia};date=le=${dia}`);
+  let first = 0, tamanho = 50;
+  while (first < 5000) {
+    let lista;
+    try {
+      const pagina = await zenGet(`/fiscal/${recurso}?q=${q}&first=${first}&max=${tamanho}`);
+      lista = Array.isArray(pagina) ? pagina : [];
+    } catch (e) {
+      if (tamanho > 10) { tamanho = tamanho > 20 ? 20 : 10; continue; }
+      throw e;
+    }
     todas.push(...lista);
-    if (lista.length < 100) break;
+    if (lista.length < tamanho) break;
+    first += tamanho;
   }
   return todas;
 }
@@ -115,8 +125,15 @@ export async function sincronizarFaturamento({ limiteMs = 40000, intervaloMs = 1
     }
     if (dia < INICIO) dia = INICIO;
     const feitos = [];
+    let erro = null;
     while (dia <= hoje && Date.now() - inicio < limiteMs) {
-      const [saidas, entradas] = await Promise.all([notasDoDia('outgoingInvoice', dia), notasDoDia('incomingInvoice', dia)]);
+      let saidas, entradas;
+      try {
+        [saidas, entradas] = await Promise.all([notasDoDia('outgoingInvoice', dia), notasDoDia('incomingInvoice', dia)]);
+      } catch (e) {
+        // o dia fica pra próxima passada (o que já foi copiado continua valendo)
+        erro = `${dia}: ${e.message}`; console.error('[Faturamento] cópia do dia', erro); break;
+      }
       await gravar('Saída', saidas);
       await gravar('Entrada', entradas);
       await query(`UPDATE faturamento_zen_sync SET dia_concluido = GREATEST(COALESCE(dia_concluido, $1::date), $1::date), atualizado_em = NOW() WHERE id = 1`, [dia]);
@@ -124,7 +141,7 @@ export async function sincronizarFaturamento({ limiteMs = 40000, intervaloMs = 1
       dia = somarDias(dia, 1);
     }
     ultimaVez = Date.now();
-    return { dias: feitos, completo: dia > hoje };
+    return { dias: feitos, completo: dia > hoje, ...(erro ? { erro } : {}) };
   })().finally(() => { rodando = null; });
   return rodando;
 }
