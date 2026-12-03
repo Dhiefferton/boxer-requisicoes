@@ -1,6 +1,30 @@
 <!doctype html>
 <html lang="pt-BR">
   <head>
+    <script>
+      // 03/12/2026: o endereço mudou para boxer-operacoes.vercel.app. Quem abrir o antigo (link salvo, app
+      // instalado) vai direto para o novo, no mesmo caminho, levando junto o login (no "#", que não vai para
+      // nenhum servidor) para não precisar entrar de novo. O endereço novo guarda o login e limpa o "#".
+      (function () {
+        var NOVO = 'boxer-operacoes.vercel.app', ANTIGO = 'boxer-requisicoes.vercel.app';
+        try {
+          if (location.hostname === ANTIGO) {
+            var t = localStorage.getItem('boxer_token'), u = localStorage.getItem('boxer_usuario');
+            var leva = t && u ? '#bxmigra=' + encodeURIComponent(JSON.stringify({ t: t, u: u })) : location.hash;
+            location.replace('https://' + NOVO + location.pathname + location.search + leva);
+            return;
+          }
+          var m = location.hash.match(/^#bxmigra=(.+)$/);
+          if (m) {
+            var d = JSON.parse(decodeURIComponent(m[1]));
+            if (d && d.t && d.u && !localStorage.getItem('boxer_token')) {
+              localStorage.setItem('boxer_token', d.t); localStorage.setItem('boxer_usuario', d.u);
+            }
+            history.replaceState(null, '', location.pathname + location.search);
+          }
+        } catch (e) { /* segue normal */ }
+      })();
+    </script>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Boxer Operações</title>
