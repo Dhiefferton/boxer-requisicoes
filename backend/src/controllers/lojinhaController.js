@@ -33,6 +33,7 @@ export const verConfigLojinha = (req, res, next) => cfgLojinha.verConfig(req, re
 export const salvarConfigLojinha = (req, res, next) => cfgLojinha.salvarConfig(req, res, next);
 export const adicionarOpcaoLojinha = (req, res, next) => cfgLojinha.adicionarOpcao(req, res, next);
 export const lerConfigLojinha = () => cfgLojinha.ler();
+export const idCampoLojinha = (c) => cfgLojinha.idCampoConfig(c);
 
 // ── Histórico de movimentação ───────────────────────────────
 export async function registrarMovLoj(pedido, tipo, { de = null, para = null, descricao = null, detalhes = null, usuario = null, origem = 'usuario' } = {}) {

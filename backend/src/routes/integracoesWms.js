@@ -7,6 +7,7 @@ import { autenticarChave } from '../controllers/apiPublicaController.js';
 import { separacaoConcluidaWms } from '../controllers/lojinhaController.js';
 import { fotoCatalogo } from '../controllers/recebimentoImportacaoController.js';
 import { receberTemposWms } from '../integrations/temposPedidos.js';
+import { receberEntregaWms } from '../integrations/entregaEnvioWms.js';
 
 const router = Router();
 router.use(autenticarChave);
@@ -35,5 +36,13 @@ router.get('/catalogo/:sku/foto', (req, res, next) => {
     return res.status(403).json({ erro: 'Esta chave não tem a tela "estoque".' });
   }
   return fotoCatalogo(req, res, next);
+});
+// POST /api/integracoes/wms/entrega (03/12/2026) - envio de cliente que retira concluído no WMS:
+// acha os cards pela NF na coluna "Período de entrega" (Orçamentos, Lojinha, Garantia), preenche e conclui.
+router.post('/entrega', (req, res, next) => {
+  if (!Array.isArray(req.chaveApi?.telas) || !req.chaveApi.telas.includes('lojinha')) {
+    return res.status(403).json({ erro: 'Esta chave não tem a tela "lojinha".' });
+  }
+  return receberEntregaWms(req, res, next);
 });
 export default router;

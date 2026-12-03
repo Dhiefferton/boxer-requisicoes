@@ -26,6 +26,7 @@ export const verConfigCif = (req, res, next) => cfgCif.verConfig(req, res, next)
 export const salvarConfigCif = (req, res, next) => cfgCif.salvarConfig(req, res, next);
 export const adicionarOpcaoCif = (req, res, next) => cfgCif.adicionarOpcao(req, res, next);
 export const lerConfigCif = () => cfgCif.ler();
+export const idCampoCif = (c) => cfgCif.idCampoConfig(c);
 
 // Só os pedidos finalizados a partir do lançamento da tela entram sozinhos
 const INICIO_CIF = '2026-11-03T00:00:00-03:00';
