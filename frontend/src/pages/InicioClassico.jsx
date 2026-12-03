@@ -1,7 +1,7 @@
 // ============================================================
 // pages/InicioClassico.jsx (Início anterior, mantido para todos) — Tela inicial do Boxer Operações
 // ============================================================
-// Todo mundo vê a mesma tela: números de produtividade no topo e um bloco
+// No topo, o desempenho de quem está logado (cada um vê o seu; o admin escolhe a pessoa); um bloco
 // por tela. Tela não liberada para o colaborador aparece apagada, com cadeado.
 // Favoritas ficam guardadas neste navegador (por usuário).
 // ============================================================
@@ -97,12 +97,14 @@ export default function InicioClassico() {
     });
   }
 
+  // Admin: de quem ver o desempenho (vazio = o próprio)
+  const [verDe, setVerDe] = useState('');
   useEffect(() => {
-    const ler = () => api.get('/inicio/resumo', { timeout: 30000 }).then(r => setDados(r.data)).catch(() => {});
+    const ler = () => api.get('/inicio/resumo', { timeout: 30000, params: verDe ? { usuario: verDe } : {} }).then(r => setDados(r.data)).catch(() => {});
     ler();
     const t = setInterval(() => { if (!document.hidden) ler(); }, 120000);
     return () => clearInterval(t);
-  }, []);
+  }, [verDe]);
 
   const blocos = useMemo(() => SISTEMA.flatMap(t => (t.quadros
     ? (quadros || []).filter(q => q.ativo !== false).map((q, i) => ({ chave: `quadro_${q.id}`, rota: `/quadro/${q.id}`, nome: q.nome, icon: Kanban, cor: CORES_QUADROS[i % CORES_QUADROS.length], conta: true }))
@@ -114,19 +116,28 @@ export default function InicioClassico() {
     .filter(b => !termoBusca || semAcento(`${b.nome} ${b.desc || ''}`).includes(termoBusca));
 
   const p = dados?.produtividade || {};
-  const aprovPct = p.aprovados_mes != null && (p.aprovados_mes + (p.recusados_mes || 0)) > 0
-    ? Math.round((p.aprovados_mes / (p.aprovados_mes + (p.recusados_mes || 0))) * 100) : null;
+  const pessoas = Array.isArray(dados?.pessoas) ? dados.pessoas : null;
+  const outraPessoa = verDe && pessoas ? pessoas.find(x => String(x.id) === String(verDe)) : null;
   const primeiroNome = String(usuario?.nome || '').split(' ')[0];
 
   return (
     <div className="space-y-6 max-w-[1500px] mx-auto">
       <div>
-        <h1 className="text-xl sm:text-2xl font-bold text-[var(--c-texto)]">
-          {saudacao()}, {primeiroNome} <span className="font-normal text-[var(--c-suave)]">· produtividade de hoje</span>
-        </h1>
+        <div className="flex flex-wrap items-end gap-3">
+          <h1 className="text-xl sm:text-2xl font-bold text-[var(--c-texto)]">
+            {saudacao()}, {primeiroNome} <span className="font-normal text-[var(--c-suave)]">· {outraPessoa ? `desempenho de ${outraPessoa.nome}` : 'seu desempenho'}</span>
+          </h1>
+          {pessoas && (
+            <select value={verDe} onChange={e => setVerDe(e.target.value)} aria-label="Ver o desempenho de"
+              className="ml-auto text-xs rounded-lg border border-[var(--c-borda)] bg-[var(--c-superficie)] text-[var(--c-texto)] px-2 py-1.5">
+              <option value="">Meu desempenho</option>
+              {pessoas.filter(x => String(x.id) !== String(usuario?.id)).map(x => <option key={x.id} value={x.id}>{x.nome}</option>)}
+            </select>
+          )}
+        </div>
       </div>
 
-      {/* Produtividade */}
+      {/* Desempenho de quem está logado (o que a pessoa fez nas telas) */}
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
         <CardProd icon={ArrowRightLeft} titulo="Cards movidos hoje" valor={fmt(p.movidos_hoje)}>
           <Variacao atual={p.movidos_hoje} antes={p.movidos_ontem} texto={(d) => `${fmt(d)} vs ontem`} />
@@ -134,15 +145,15 @@ export default function InicioClassico() {
         <CardProd icon={CheckCheck} titulo="Concluídos na semana" valor={fmt(p.concluidos_semana)}>
           <Variacao atual={p.concluidos_semana} antes={p.concluidos_anterior} texto={(d) => `${fmt(d)} vs semana anterior`} />
         </CardProd>
-        <CardProd icon={ThumbsUp} titulo="Orçamentos aprovados (mês)" valor={fmt(p.aprovados_mes)}>
-          <p className="text-[11px] text-[var(--c-suave)] mt-0.5">{aprovPct != null ? `${aprovPct}% de aprovação` : '\u00a0'}</p>
+        <CardProd icon={ThumbsUp} titulo="Cards preenchidos hoje" valor={fmt(p.campos_hoje)}>
+          <Variacao atual={p.campos_hoje} antes={p.campos_ontem} texto={(d) => `${fmt(d)} vs ontem`} />
         </CardProd>
-        <CardProd icon={FileCheck2} titulo="Liberados p/ faturamento hoje" valor={fmt(p.faturamento_hoje)}>
-          <p className="text-[11px] text-[var(--c-suave)] mt-0.5">{p.faturamento_hoje != null ? `Lojinha ${fmt(p.faturamento_lojinha)} · Orçamento ${fmt(p.faturamento_orcamento)}` : '\u00a0'}</p>
+        <CardProd icon={FileCheck2} titulo="Liberados p/ faturamento (mês)" valor={fmt(p.faturamento_mes)}>
+          <p className="text-[11px] text-[var(--c-suave)] mt-0.5">{p.faturamento_mes != null ? `Orçamento ${fmt(p.faturamento_orcamento)} · outras telas ${fmt(p.faturamento_mes - (p.faturamento_orcamento || 0))}` : '\u00a0'}</p>
         </CardProd>
-        <CardProd icon={Timer} titulo="Tempo médio até faturar" valor={p.dias_ate_faturar != null ? `${String(p.dias_ate_faturar).replace('.', ',')} d` : '—'}>
-          <Variacao atual={p.dias_ate_faturar} antes={p.dias_ate_faturar_anterior} menorMelhor
-            texto={(d) => `${String(Math.round(d * 10) / 10).replace('.', ',')} d vs 30 dias antes`} />
+        <CardProd icon={Timer} titulo="Média de cards movidos/dia" valor={p.media_dia != null ? String(p.media_dia).replace('.', ',') : '—'}>
+          <Variacao atual={p.media_dia} antes={p.media_dia_anterior}
+            texto={(d) => `${String(Math.round(d * 10) / 10).replace('.', ',')} vs 30 dias antes`} />
         </CardProd>
       </div>
 
