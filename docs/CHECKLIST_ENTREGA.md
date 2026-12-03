@@ -1,4 +1,4 @@
-# Checklist de Entrega — Boxer Requisições
+# Checklist de Entrega — Boxer Operações
 ## Validação completa antes de ir ao ar
 
 Use este checklist para garantir que tudo funciona antes de liberar para os 70 colaboradores.

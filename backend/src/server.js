@@ -24,8 +24,14 @@ app.use('/api/v1',
   cors({ origin: '*', allowedHeaders: ['Authorization', 'Content-Type'], exposedHeaders: ['Content-Disposition', 'Content-Length', 'Content-Type'], maxAge: 86400 }),
   (req, res, next) => { res.set('Cross-Origin-Resource-Policy', 'cross-origin'); next(); },
   apiV1);
+// 03/12/2026: o site passou a ser boxer-operacoes.vercel.app (o endereço antigo boxer-requisicoes.vercel.app
+// continua aceito). CORS_ORIGIN pode ter vários endereços separados por vírgula.
+const ORIGENS = [...new Set([
+  ...String(process.env.CORS_ORIGIN || 'http://localhost:5173').split(',').map((o) => o.trim().replace(/\/+$/, '')).filter(Boolean),
+  'https://boxer-operacoes.vercel.app', 'https://boxer-requisicoes.vercel.app',
+])];
 app.use(cors({
-  origin:      process.env.CORS_ORIGIN || 'http://localhost:5173',
+  origin:      ORIGENS,
   credentials: true,
 }));
 app.use(express.json({ limit: '5mb' })); // anexos do card (PDF etc. até 2,5 MB em base64)
@@ -38,7 +44,7 @@ app.locals.db = db;
 app.get('/health', (req, res) => {
   res.json({
     status: 'ok',
-    app:    'Boxer Requisicoes API',
+    app:    'Boxer Operacoes API',
     versao: '1.0.0',
     env:    process.env.NODE_ENV,
   });
@@ -61,7 +67,7 @@ app.use(errorHandler);
 // já que o plano gratuito não permite mais frequente.
 if (import.meta.url === `file://${process.argv[1]}`) {
     app.listen(PORT, () => {
-        console.log(`\nBoxer Requisicoes API`);
+        console.log(`\nBoxer Operacoes API`);
         console.log(`   Rodando em: http://localhost:${PORT}`);
         console.log(`   Ambiente:   ${process.env.NODE_ENV || 'development'}\n`);
         iniciarSyncErp(db);

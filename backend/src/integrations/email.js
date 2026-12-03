@@ -3,7 +3,7 @@
 // ============================================================
 // Variáveis de ambiente:
 //   RESEND_API_KEY  chave da API (https://resend.com/api-keys)
-//   EMAIL_FROM      remetente, ex.: "Boxer Requisições <nao-responda@boxersoldas.com.br>"
+//   EMAIL_FROM      remetente, ex.: "Boxer Operações <nao-responda@boxersoldas.com.br>"
 //                   (o domínio precisa estar verificado no Resend)
 
 const RESEND_URL = 'https://api.resend.com/emails';
@@ -81,11 +81,11 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<'
 
 export function emailRecuperacaoSenha({ nome, link, minutos }) {
   const primeiroNome = String(nome || '').trim().split(/\s+/)[0] || 'colaborador';
-  const assunto = 'Redefinir sua senha — Boxer Requisições';
+  const assunto = 'Redefinir sua senha — Boxer Operações';
   const texto =
 `Olá, ${primeiroNome}!
 
-Recebemos um pedido para redefinir a senha da sua conta no Boxer Requisições.
+Recebemos um pedido para redefinir a senha da sua conta no Boxer Operações.
 Para criar uma nova senha, acesse o link abaixo (válido por ${minutos} minutos):
 
 ${link}
@@ -99,7 +99,7 @@ Se você não pediu isso, pode ignorar este e-mail — sua senha continua a mesm
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#ffffff;border-radius:12px;overflow:hidden">
         <tr><td style="background:#0f1117;padding:20px 24px">
           <span style="display:inline-block;width:28px;height:28px;border-radius:8px;background:#4f6ef7;vertical-align:middle"></span>
-          <span style="color:#e8eaf0;font-size:16px;font-weight:bold;vertical-align:middle;margin-left:8px">Boxer Requisições</span>
+          <span style="color:#e8eaf0;font-size:16px;font-weight:bold;vertical-align:middle;margin-left:8px">Boxer Operações</span>
         </td></tr>
         <tr><td style="padding:28px 24px">
           <p style="margin:0 0 12px;font-size:16px">Olá, <b>${esc(primeiroNome)}</b>!</p>

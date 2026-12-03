@@ -150,7 +150,7 @@ export async function emailsFaturamentoCard(pedidoId) {
   const enviados = Array.isArray(p.email_fat_enviados) ? p.email_fat_enviados : [];
   const tipos = new Set(enviados.map(x => x.tipo));
   const pendentes = [];
-  const remetente = String(process.env.EMAIL_FROM || '').replace(/\s*<.*$/, '').replace(/"/g, '').trim() || 'Boxer Requisições';
+  const remetente = String(process.env.EMAIL_FROM || '').replace(/\s*<.*$/, '').replace(/"/g, '').trim() || 'Boxer Operações';
   if (!tipos.has('remessa')) { const m = await emailRemessa(p).catch(() => null); if (m) pendentes.push({ tipo: 'remessa', assunto: m.assunto, de: remetente, para: PARA, texto: m.texto }); }
   if (!tipos.has('servico') && !recusado(p)) { const m = await emailServico(p).catch(() => null); if (m) pendentes.push({ tipo: 'servico', assunto: m.assunto, de: remetente, para: PARA, texto: m.texto }); }
   return { enviados, pendentes, liberado_em: p.fat_liberado_em, erro: p.email_fat_erro || null, configurado: emailConfigurado(), envio_ligado: ENVIO_LIGADO };
@@ -199,7 +199,7 @@ export async function avisarFaturamentoOrcamento(usuario = null) {
           await enviarEmail({ para: PARA, assunto: m.assunto, html: m.html, texto: m.texto, responderPara: process.env.EMAIL_RESPOSTA_FATURAMENTO || undefined });
           await registrar(p, `E-mail de ${e.nome} enviado ao faturamento (${PARA}): ${m.assunto}`, usuario);
           // guarda o e-mail como foi enviado (aba "E-mails" do card)
-          const remetente = String(process.env.EMAIL_FROM || '').replace(/\s*<.*$/, '').replace(/"/g, '').trim() || 'Boxer Requisições';
+          const remetente = String(process.env.EMAIL_FROM || '').replace(/\s*<.*$/, '').replace(/"/g, '').trim() || 'Boxer Operações';
           await query(`UPDATE pedidos_orcamento SET email_fat_enviados = COALESCE(email_fat_enviados, '[]'::jsonb) || $2::jsonb WHERE id = $1`,
             [p.id, JSON.stringify([{ tipo: e.col === 'email_fat_remessa_em' ? 'remessa' : 'servico', assunto: m.assunto, de: remetente, para: PARA,
               texto: m.texto, enviado_em: new Date().toISOString(), por: usuario?.nome || null }])]).catch(() => {});

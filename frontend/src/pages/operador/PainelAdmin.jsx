@@ -1238,7 +1238,7 @@ function ChamadasPipefyDia({ dia, onFechar }) {
 }
 
 // ── Aba Uso do Pipefy ────────────────────────────────────────
-// Quantas chamadas o Boxer Requisições faz à API do Pipefy (por dia, mês e ano).
+// Quantas chamadas o Boxer Operações faz à API do Pipefy (por dia, mês e ano).
 function AbaPipefy() {
   const [dados, setDados] = useState(null);
   const [erro, setErro] = useState('');
@@ -1269,7 +1269,7 @@ function AbaPipefy() {
     <div className="space-y-4">
       <div className="flex items-center justify-between flex-wrap gap-2">
         <p className="text-xs text-[var(--c-suave)]">
-          Chamadas do Boxer Requisições à API do Pipefy{dados.desde ? ` — contando desde ${dados.desde.split('-').reverse().join('/')}` : ''}. Consulta = leitura; alteração = criar/mover/editar card. Clique em um dia para ver as chamadas uma a uma.
+          Chamadas do Boxer Operações à API do Pipefy{dados.desde ? ` — contando desde ${dados.desde.split('-').reverse().join('/')}` : ''}. Consulta = leitura; alteração = criar/mover/editar card. Clique em um dia para ver as chamadas uma a uma.
         </p>
         <button onClick={carregar} className="p-2 rounded-xl text-[var(--c-suave)] hover:text-[var(--c-texto)] hover:bg-[var(--c-borda)]" title="Atualizar"><RefreshCw size={15} /></button>
       </div>

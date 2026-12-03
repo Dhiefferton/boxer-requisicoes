@@ -1,4 +1,4 @@
-// Service worker do Boxer Requisições — cache do app shell.
+// Service worker do Boxer Operações — cache do app shell.
 // Não guarda chamadas de API nem nada de outros domínios: dados sempre ao vivo.
 const VERSAO = 'boxer-shell-v1';
 const SHELL = ['/', '/index.html', '/manifest.json', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png', '/favicon.svg'];

@@ -18,7 +18,7 @@ import { lerConfigOrcamento } from './configOrcamentoController.js';
 export const EMAILS_AVISO_RETIRADA = ['lawany.rosa@boxersoldas.com.br'];
 const ehColunaEntrega = (nome) => /per[ií]odo\s+de\s+entrega/i.test(String(nome || '').normalize('NFC'));
 const ehProprioNominal = (txt) => /pr[oó]prio\s*nominal/i.test(String(txt || ''));
-const APP_URL = () => (process.env.APP_URL || 'https://boxer-requisicoes.vercel.app').replace(/\/$/, '');
+const APP_URL = () => (process.env.APP_URL || 'https://boxer-operacoes.vercel.app').replace(/\/$/, '');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const emailValido = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(e || '').trim());
 

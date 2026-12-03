@@ -153,7 +153,7 @@ export async function me(req, res, next) {
 // ============================================================
 const RESET_MINUTOS     = 30;  // validade do link
 const RESET_MAX_POR_HORA = 3;  // pedidos por usuário por hora
-const APP_URL = () => (process.env.APP_URL || 'https://boxer-requisicoes.vercel.app').replace(/\/$/, '');
+const APP_URL = () => (process.env.APP_URL || 'https://boxer-operacoes.vercel.app').replace(/\/$/, '');
 const hashToken = (t) => crypto.createHash('sha256').update(String(t)).digest('hex');
 
 async function buscarTokenValido(token) {

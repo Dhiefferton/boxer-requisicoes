@@ -1,4 +1,4 @@
-# Boxer Requisições — Guia Completo de Instalação e Deploy
+# Boxer Operações — Guia Completo de Instalação e Deploy
 
 Este guia cobre dois cenários:
 - **Parte 1 — Rodar localmente** para testar na sua máquina
@@ -114,7 +114,7 @@ npm run dev
 
 Você verá:
 ```
-🚀 Boxer Requisições API
+🚀 Boxer Operações API
    Rodando em: http://localhost:3001
    Ambiente:   development
    Health:     http://localhost:3001/health
