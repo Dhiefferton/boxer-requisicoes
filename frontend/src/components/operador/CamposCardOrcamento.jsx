@@ -72,11 +72,24 @@ export function visivelAgora(campo, valorDe) {
  * Devolve o motivo (texto) ou null.
  */
 export function regraBloqueiaMover(col, destino, campos, valorDe, idDe = (c) => c.pipefy_campo || `bx_${c.id}`) {
-  for (const r of (Array.isArray(col?.regras) ? col.regras : [])) {
-    if (r?.destino !== destino) continue;
-    const c = (campos || []).find(x => Number(x.id) === Number(r.campo));
-    if (!c) continue;
-    const atuais = valorLista(valorDe(idDe(c)));
+  const regras = Array.isArray(col?.regras) ? col.regras : [];
+  const lerCampo = (id) => {
+    const c = (campos || []).find(x => Number(x.id) === Number(id));
+    return c ? { c, atuais: valorLista(valorDe(idDe(c))) } : null;
+  };
+  // "Só deixar mover para": condição batendo = só o destino da regra aparece
+  const ativas = regras.filter(r => {
+    if (r?.modo !== 'somente') return false;
+    const a = lerCampo(r.campo); if (!a || !bate(a.atuais, r.valores)) return false;
+    if (r.campo2) { const b = lerCampo(r.campo2); if (!b || !bate(b.atuais, r.valores2)) return false; }
+    return true;
+  });
+  if (ativas.length) return ativas.some(r => r.destino === destino) ? null : 'só pode ir para a coluna da regra';
+  for (const r of regras) {
+    if (r?.destino !== destino || r?.modo === 'somente') continue;
+    const a = lerCampo(r.campo);
+    if (!a) continue;
+    const { c, atuais } = a;
     const ok = bate(atuais, r.valores);
     // modo "mostrar" (padrão): só aparece quando bate; "esconder" (regras antigas): some quando bate
     if (r.modo === 'esconder' ? ok : !ok) return r.modo === 'esconder' ? `"${c.rotulo}" está "${atuais.join(', ')}"` : `só quando "${c.rotulo}" for "${valoresCondicao(r.valores).map(rotuloCondicao).join('" ou "')}"`;

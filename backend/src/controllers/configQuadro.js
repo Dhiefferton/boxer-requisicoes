@@ -36,8 +36,14 @@ export function limparRegras(regras, limpar) {
     const destino = String(r?.destino || '').trim();
     const campo = Number(r?.campo) || null;
     const valores = (Array.isArray(r?.valores) ? r.valores : [r?.valores]).map(v => limpar(v, 120)).filter(Boolean).slice(0, 30);
-    const modo = r?.modo === 'esconder' ? 'esconder' : 'mostrar';
-    if (destino && campo && valores.length) out.push({ destino, campo, valores, modo });
+    const modo = ['esconder', 'somente'].includes(r?.modo) ? r.modo : 'mostrar';
+    if (!(destino && campo && valores.length)) continue;
+    const regra = { destino, campo, valores, modo };
+    // segunda condição opcional (E): ex. Aprovação = Aprovado Parcial E Peças Recusadas preenchido
+    const campo2 = Number(r?.campo2) || null;
+    const valores2 = (Array.isArray(r?.valores2) ? r.valores2 : [r?.valores2]).map(v => limpar(v, 120)).filter(Boolean).slice(0, 30);
+    if (campo2 && valores2.length) Object.assign(regra, { campo2, valores2 });
+    out.push(regra);
   }
   return out.length ? out : null;
 }
@@ -48,14 +54,33 @@ export function limparRegras(regras, limpar) {
  * modo "esconder" (regras antigas): o botão some quando o campo tem um dos valores.
  */
 export function bloqueioRegra(col, destino, campos, valores, idCampo) {
-  for (const r of (Array.isArray(col?.regras) ? col.regras : [])) {
-    if (r?.destino !== destino) continue;
-    const c = (campos || []).find(x => Number(x.id) === Number(r.campo));
-    if (!c) continue;
+  const regras = Array.isArray(col?.regras) ? col.regras : [];
+  const lerCampo = (id) => {
+    const c = (campos || []).find(x => Number(x.id) === Number(id));
+    if (!c) return null;
     const v = String(valores?.[idCampo(c)] ?? '').trim();
     let lista = [v];
     if (v.startsWith('[')) { try { const a = JSON.parse(v); if (Array.isArray(a)) lista = a.map(String); } catch { /* texto */ } }
-    const atuais = lista.map(x => x.trim()).filter(Boolean);
+    return { c, atuais: lista.map(x => x.trim()).filter(Boolean) };
+  };
+  // "Só deixar mover para" (03/12/2026): quando a condição (e a 2ª, se houver) bate, o card só pode ir
+  // para o destino da regra - todos os outros botões somem. Vale também para o admin.
+  const ativas = regras.filter(r => {
+    if (r?.modo !== 'somente') return false;
+    const a = lerCampo(r.campo); if (!a || !bateCondicao(a.atuais, r.valores)) return false;
+    if (r.campo2) { const b = lerCampo(r.campo2); if (!b || !bateCondicao(b.atuais, r.valores2)) return false; }
+    return true;
+  });
+  if (ativas.length) {
+    if (ativas.some(r => r.destino === destino)) return null;
+    const r = ativas[0], a = lerCampo(r.campo);
+    return `com "${a.c.rotulo}" = "${a.atuais.join(', ')}" o card só pode ir para a coluna definida na regra`;
+  }
+  for (const r of regras) {
+    if (r?.destino !== destino || r?.modo === 'somente') continue;
+    const a = lerCampo(r.campo);
+    if (!a) continue;
+    const { c, atuais } = a;
     const bate = bateCondicao(atuais, r.valores);
     if (r.modo === 'esconder' ? bate : !bate) {
       return r.modo === 'esconder' ? `"${c.rotulo}" está "${atuais.join(', ')}"`

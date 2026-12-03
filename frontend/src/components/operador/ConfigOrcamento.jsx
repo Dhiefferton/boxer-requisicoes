@@ -689,17 +689,18 @@ export default function ConfigOrcamento({ onFechar, onSalvo, colunaInicial = nul
                           return (
                             <div key={i} className="rounded-lg border border-[var(--c-borda)] p-2 space-y-1.5">
                               <div className="flex items-center gap-2">
-                                <select value={r.modo === 'esconder' ? 'esconder' : 'mostrar'} className="flex-1 bg-transparent text-[11px] text-[var(--c-texto)] focus:outline-none"
+                                <select value={['esconder', 'somente'].includes(r.modo) ? r.modo : 'mostrar'} className="flex-1 bg-transparent text-[11px] text-[var(--c-texto)] focus:outline-none"
                                   onChange={e => mudarRegra(i, x => ({ ...x, modo: e.target.value }))}>
                                   <option value="mostrar">Mostrar o botão para</option>
                                   <option value="esconder">Esconder o botão para</option>
+                                  <option value="somente">Só deixar mover para</option>
                                 </select>
                                 <button onClick={() => mudarColuna(colSel, c => ({ ...c, regras: (c.regras || []).filter((_, j) => j !== i) }))} aria-label="Remover regra" className="text-[var(--c-suave)] hover:text-red-400"><Trash2 size={12} /></button>
                               </div>
                               <select value={r.destino || ''} className={inp} onChange={e => mudarRegra(i, x => ({ ...x, destino: e.target.value }))}>
                                 {outras.map(o => <option key={keyCol(o)} value={keyCol(o)}>{o.nome}</option>)}
                               </select>
-                              <p className="text-[11px] text-[var(--c-suave)]">{r.modo === 'esconder' ? 'quando o campo' : 'só quando o campo'}</p>
+                              <p className="text-[11px] text-[var(--c-suave)]">{r.modo === 'esconder' || r.modo === 'somente' ? 'quando o campo' : 'só quando o campo'}</p>
                               <select value={r.campo || ''} className={inp}
                                 onChange={e => mudarRegra(i, x => ({ ...x, campo: Number(e.target.value) || null, valores: (() => { const f = refs.find(c => String(c.id) === e.target.value); const ops = f && COM_OPCOES.includes(f.tipo) ? (f.opcoes || []) : []; return ops.length ? ops.slice(0, 1) : ['(preenchido)']; })() }))}>
                                 <option value="">Escolha o campo…</option>
@@ -708,6 +709,22 @@ export default function ConfigOrcamento({ onFechar, onSalvo, colunaInicial = nul
                               </select>
                               {ref && <><p className="text-[11px] text-[var(--c-suave)]">for</p>
                                 <OpcoesCondicao opcoes={['(preenchido)', '(vazio)', ...(COM_OPCOES.includes(ref.tipo) || baseDoCampo(ref) ? opcoesDe(ref) : [])]} valor={r.valores} onChange={v => mudarRegra(i, x => ({ ...x, valores: v }))} /></>}
+                              {ref && (() => {
+                                // 2ª condição opcional (E) - 03/12/2026
+                                const ref2 = refs.find(c => Number(c.id) === Number(r.campo2)) || null;
+                                return (<>
+                                  <p className="text-[11px] text-[var(--c-suave)]">e o campo (opcional)</p>
+                                  <select value={r.campo2 || ''} className={inp}
+                                    onChange={e => mudarRegra(i, x => { const id = Number(e.target.value) || null; if (!id) { const { campo2, valores2, ...resto } = x; return resto; }
+                                      const f = refs.find(c => c.id === id); const ops = f && COM_OPCOES.includes(f.tipo) ? (f.opcoes || []) : [];
+                                      return { ...x, campo2: id, valores2: ops.length ? ops.slice(0, 1) : ['(preenchido)'] }; })}>
+                                    <option value="">Sem segunda condição</option>
+                                    {refs.map(c => <option key={c.id} value={c.id}>{nomeDaColuna(c.coluna)} › {c.rotulo}</option>)}
+                                  </select>
+                                  {ref2 && <><p className="text-[11px] text-[var(--c-suave)]">for</p>
+                                    <OpcoesCondicao opcoes={['(preenchido)', '(vazio)', ...(COM_OPCOES.includes(ref2.tipo) || baseDoCampo(ref2) ? opcoesDe(ref2) : [])]} valor={r.valores2} onChange={v => mudarRegra(i, x => ({ ...x, valores2: v }))} /></>}
+                                </>);
+                              })()}
                             </div>
                           );
                         })}
@@ -716,7 +733,7 @@ export default function ConfigOrcamento({ onFechar, onSalvo, colunaInicial = nul
                           className="w-full flex items-center justify-center gap-1.5 py-1.5 rounded-lg border border-dashed border-[var(--c-borda)] text-[11px] text-[var(--c-texto)] hover:border-[var(--c-destaque)] disabled:opacity-40">
                           <Plus size={12} /> Nova regra
                         </button>
-                        <p className="text-[10px] text-[var(--c-suave)]">Mostrar: o botão só aparece quando o campo tem um dos valores marcados (vazio = não aparece). Esconder: o botão some quando tem. Fora da regra, o sistema não deixa mover para essa coluna (nem arrastando). Campo criado agora: salve antes para usar numa regra.</p>
+                        <p className="text-[10px] text-[var(--c-suave)]">Mostrar: o botão só aparece quando o campo tem um dos valores marcados (vazio = não aparece). Esconder: o botão some quando tem. Só deixar mover para: quando o campo (e o 2º, se houver) bate, só esse botão aparece, inclusive para o admin. Fora da regra, o sistema não deixa mover para essa coluna (nem arrastando). Campo criado agora: salve antes para usar numa regra.</p>
                       </div>
                     );
                   })()}
