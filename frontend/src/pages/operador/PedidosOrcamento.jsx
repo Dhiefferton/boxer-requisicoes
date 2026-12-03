@@ -505,14 +505,14 @@ export function CardPedido({ pedido, abrirAoCarregar = false, onAtualizar, podeE
   async function cancelar() {
     const noZen = pedido.status === 'aprovado_recusado' && pedido.zen_pedido_id;
     const msg = noZen
-      ? `Cancelar este pedido?\n\nNo Zen, a separação será desfeita (as peças voltam pro estoque) e o pedido de venda #${pedido.zen_pedido_id} será EXCLUÍDO.`
-      : 'Cancelar este pedido de orçamento?';
+      ? `Excluir este card?\n\nNo Zen, a separação será desfeita (as peças voltam pro estoque) e o pedido de venda #${pedido.zen_pedido_id} será EXCLUÍDO.`
+      : 'Excluir este card do orçamento?';
     if (!confirm(msg)) return;
     setCancelando(true);
     try {
       await pedidosOrcamentoService.cancelar(pedido.id);
       onAtualizar();
-    } catch (err) { alert(err.response?.data?.erro || 'Erro ao cancelar.'); onAtualizar(); }
+    } catch (err) { alert(err.response?.data?.erro || 'Erro ao excluir o card.'); onAtualizar(); }
     finally { setCancelando(false); }
   }
 

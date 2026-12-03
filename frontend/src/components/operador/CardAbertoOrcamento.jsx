@@ -375,7 +375,7 @@ export default function CardAbertoOrcamento({
                 {podeEditar && !faseExterna && (
                   <button onClick={cancelar} disabled={cancelando}
                     className="w-full flex items-center gap-2 rounded-xl border border-red-500/30 px-3 py-2 text-xs font-semibold text-red-400 hover:bg-red-500/10 disabled:opacity-40">
-                    <Ban size={13} /> <span className="flex-1 text-left">{cancelando ? 'Cancelando…' : 'Cancelar pedido'}</span>
+                    <Ban size={13} /> <span className="flex-1 text-left">{cancelando ? 'Excluindo…' : 'Excluir Card'}</span>
                   </button>
                 )}
               </div>
