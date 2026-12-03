@@ -850,15 +850,26 @@ P.fat = function(XLSX, wb){
   var sh = sheetRows(XLSX, wb, ['base']); if (!sh) return {};
   var hi = findHeader(sh.rows, ['perfil fiscal']); if (hi<0) return {};
   var h = sh.rows[hi];
-  var iD=colIdx(h,['data']), iN=colIdx(h,['numero da nota']), iP=colIdx(h,['perfil fiscal']), iE=colIdx(h,['entrada/saida']);
-  var out = [], seen = {};
-  for (var r=hi+1;r<sh.rows.length;r++){
-    var row = sh.rows[r]; if (!row) continue;
-    var ts = parseDT(row[iD]); if (ts==null) continue;
-    var nf = str(row[iN]), pf = str(row[iP]) || 'N/I', es = norm(row[iE])==='entrada' ? 'Entrada' : 'Saída';
-    var key = iso(ts)+'|'+nf+'|'+pf+'|'+es; if (seen[key]) continue; seen[key] = 1;
-    out.push({ d: iso(ts), mes: ym(ts), dow: dow(ts), nf: nf, pf: pf, es: es });
+  // A aba Base tem mais de uma tabela lado a lado (Tabela1 = Zen, Tabela2 = notas de serviço).
+  // Cada bloco começa numa coluna "Data"; lê todos os blocos que tiverem "Perfil fiscal".
+  var blocos = [], ini = 0;
+  while (true){
+    var iP = colIdx(h,['perfil fiscal'], ini); if (iP<0) break;
+    var b0 = ini;
+    for (var t=iP; t>=ini; t--) if (norm(h[t])==='data'){ b0 = t; break; }
+    blocos.push({ iD: colIdx(h,['data'], b0), iN: colIdx(h,['numero da nota'], b0), iP: iP, iE: colIdx(h,['entrada/saida'], iP) });
+    ini = iP+1;
   }
+  var out = [], seen = {};
+  blocos.forEach(function(bk){
+    for (var r=hi+1;r<sh.rows.length;r++){
+      var row = sh.rows[r]; if (!row) continue;
+      var ts = parseDT(row[bk.iD]); if (ts==null) continue;
+      var nf = str(row[bk.iN]), pf = str(row[bk.iP]) || 'N/I', es = norm(row[bk.iE])==='entrada' ? 'Entrada' : 'Saída';
+      var key = iso(ts)+'|'+nf+'|'+pf+'|'+es; if (seen[key]) continue; seen[key] = 1;
+      out.push({ d: iso(ts), mes: ym(ts), dow: dow(ts), nf: nf, pf: pf, es: es });
+    }
+  });
   return { fat: out };
 };
 
