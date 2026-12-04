@@ -5,7 +5,7 @@ import {
   Wrench, ShoppingBag, ShieldCheck, Boxes, ClipboardList, History, LayoutDashboard, PackageOpen, Warehouse,
   Truck, BarChart3, ShoppingCart, Puzzle, Database, Video, Radar, Users, Fuel, FileText, UserCog, Settings,
   Gauge, ListChecks, RefreshCcw, PackageCheck, ScanLine, Smartphone, CarFront, CalendarDays, Route, ClipboardCheck, Calculator,
-  Package, Cpu, PackagePlus, Factory, Layers, Map as MapaIcone,
+  Package, Cpu, PackagePlus, Factory, Layers, Map as MapaIcone, Undo2, ArrowRightLeft, PackageMinus, Printer,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Kanban } from 'lucide-react';
@@ -14,7 +14,7 @@ import { veTela } from './telas';
 import { MODULOS, rotaDe, permissoesWms, itemWmsVisivel } from './modulos';
 import { construtorService } from '../services/api';
 
-export const ICONES_MODULO = { mapa: MapaIcone, envios: Truck, inventario: ClipboardCheck, produtos: Package, unidades: Cpu, entradas: PackagePlus, pulmao: Warehouse, producao: Factory, lote: Layers, acessos: ShieldCheck, painel: Gauge, pedidos: ListChecks, reposicao: RefreshCcw, historico: History, separacao: ScanLine, conferencia: PackageCheck, coletor: Smartphone, frotas: CarFront, agenda: CalendarDays, viagens: Route, checklist: ClipboardCheck, custo: Calculator, operacoes: Radar, motoristas: Users, combustivel: Fuel, manutencao: Wrench, documentos: FileText, relatorios: BarChart3, usuarios: UserCog, configuracoes: Settings, motorista: Truck };
+export const ICONES_MODULO = { devolucao: Undo2, transferencia: ArrowRightLeft, baixa: PackageMinus, etiqueta: Printer, mapa: MapaIcone, envios: Truck, inventario: ClipboardCheck, produtos: Package, unidades: Cpu, entradas: PackagePlus, pulmao: Warehouse, producao: Factory, lote: Layers, acessos: ShieldCheck, painel: Gauge, pedidos: ListChecks, reposicao: RefreshCcw, historico: History, separacao: ScanLine, conferencia: PackageCheck, coletor: Smartphone, frotas: CarFront, agenda: CalendarDays, viagens: Route, checklist: ClipboardCheck, custo: Calculator, operacoes: Radar, motoristas: Users, combustivel: Fuel, manutencao: Wrench, documentos: FileText, relatorios: BarChart3, usuarios: UserCog, configuracoes: Settings, motorista: Truck };
 // Busca de telas: ignora maiúsculas e acentos
 export const semAcento = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 

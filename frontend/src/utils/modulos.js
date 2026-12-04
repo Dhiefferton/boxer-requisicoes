@@ -47,9 +47,21 @@ export const MODULOS = [
       { chave: 'wms_perfis_separacao', base: 'wms', caminho: '/perfis-separacao', nome: 'Perfis de separação', desc: 'Separação', icone: 'configuracoes', perm: 'dash.perfis_separacao' },
       { chave: 'wms_carga_almox', base: 'wms', caminho: '/carga-almoxarifado', nome: 'Carga do almoxarifado (Zen)', desc: 'Almoxarifado', icone: 'configuracoes', perm: 'dash.carga_almoxarifado' },
       { chave: 'wms_acessos', base: 'wms', caminho: '/acessos', nome: 'Controle de acesso do WMS', desc: 'Perfis e permissões', icone: 'acessos', perm: 'dash.acessos' },
+      { chave: 'wms_coletor', base: 'wms', caminho: '/coletor', nome: 'Menu do coletor', desc: 'Todas as telas do coletor', secao: 'Coletor', icone: 'coletor', basico: true },
+      { chave: 'wms_col_recebimento', base: 'wms', caminho: '/coletor/nf-importacao', nome: 'Recebimento (NF)', desc: 'Entrada por nota', secao: 'Coletor', icone: 'entradas', perm: 'col.nf_importacao' },
+      { chave: 'wms_col_devolucao', base: 'wms', caminho: '/coletor/nf-devolucao', nome: 'Devolução (NF)', desc: 'Nota de devolução', secao: 'Coletor', icone: 'devolucao', perm: 'col.nf_devolucao' },
+      { chave: 'wms_col_almox_conferencia', base: 'wms', caminho: '/coletor/almox-conferencia', nome: 'Conferência Almoxarifado', desc: 'Almoxarifado vertical', secao: 'Coletor', icone: 'conferencia', perm: 'col.almox_conferencia', flag: 'almox_vertical_recebimento' },
+      { chave: 'wms_col_almox_guardar', base: 'wms', caminho: '/coletor/almox-guardar', nome: 'Guardar no vertical (Almox)', desc: 'Almoxarifado vertical', secao: 'Coletor', icone: 'pulmao', perm: 'col.almox_guardar', flag: 'almox_vertical_recebimento' },
+      { chave: 'wms_col_almox_reposicao', base: 'wms', caminho: '/coletor/almox-reposicao', nome: 'Reposição caixa bin (Almox)', desc: 'Almoxarifado vertical', secao: 'Coletor', icone: 'reposicao', perm: 'col.almox_reposicao', flag: 'almox_vertical_recebimento' },
       { chave: 'wms_separacao', base: 'wms', caminho: '/coletor/separacao-erp', nome: 'Separação', desc: 'Bipagem dos pedidos', secao: 'Coletor', icone: 'separacao', perm: 'col.separacao', basico: true },
-      { chave: 'wms_conferencia', base: 'wms', caminho: '/coletor/conferencia-erp', nome: 'Conferência e embarque', desc: 'Conferência dos volumes', secao: 'Coletor', icone: 'conferencia', perm: 'col.conferencia', basico: true },
-      { chave: 'wms_coletor', base: 'wms', caminho: '/coletor', nome: 'Coletor', desc: 'Todas as telas do coletor', secao: 'Coletor', icone: 'coletor', basico: true },
+      { chave: 'wms_col_baixa', base: 'wms', caminho: '/coletor/baixa-requisicao', nome: 'Baixa requisição', desc: 'Baixa de requisição', secao: 'Coletor', icone: 'baixa', perm: 'col.baixa_requisicao' },
+      { chave: 'wms_col_transferencia', base: 'wms', caminho: '/coletor/transferencia-deposito', nome: 'Transferência de Depósito', desc: 'Entre depósitos', secao: 'Coletor', icone: 'transferencia', perm: 'col.transferencia' },
+      { chave: 'wms_col_estoque_devolucao', base: 'wms', caminho: '/coletor/estoque-devolucao', nome: 'Estoque Devolução', desc: 'Posições de devolução', secao: 'Coletor', icone: 'devolucao', perm: 'col.estoque_devolucao' },
+      { chave: 'wms_conferencia', base: 'wms', caminho: '/coletor/conferencia-erp', nome: 'Conferência de embarque', desc: 'Conferência dos volumes', secao: 'Coletor', icone: 'conferencia', perm: 'col.conferencia', basico: true },
+      { chave: 'wms_col_picking', base: 'wms', caminho: '/coletor/picking', nome: 'Picking (repor)', desc: 'Reposição do picking', secao: 'Coletor', icone: 'reposicao', perm: 'col.picking' },
+      { chave: 'wms_col_pulmao', base: 'wms', caminho: '/coletor/pulmao', nome: 'Estoque Pulmão → Vertical', desc: 'Guardar do pulmão', secao: 'Coletor', icone: 'pulmao', perm: 'col.pulmao' },
+      { chave: 'wms_col_inventario', base: 'wms', caminho: '/coletor/inventario', nome: 'Contagem de inventário', desc: 'Contar no coletor', secao: 'Coletor', icone: 'inventario', perm: 'col.inventario' },
+      { chave: 'wms_col_reimprimir', base: 'wms', caminho: '/coletor/reimprimir-etiquetas', nome: 'Reimprimir etiquetas', desc: 'Etiquetas', secao: 'Coletor', icone: 'etiqueta', perm: 'col.reimprimir' },
     ],
   },
   {
@@ -99,9 +111,14 @@ export function permissoesWms() {
     return Array.isArray(c?.permissoes) ? c.permissoes : null;
   } catch { return null; }
 }
+// Função (flag) do WMS ligada para a pessoa? (Controle de acesso › Funções do WMS)
+export function flagWms(chave) {
+  try { return JSON.parse(localStorage.getItem('wms_colaborador') || 'null')?.flags?.[chave] === true; } catch { return false; }
+}
 // O item do WMS entra no menu? (sem informação: só os básicos)
 export function itemWmsVisivel(item, perms) {
   if (!perms) return !!item.basico;
+  if (item.flag && !flagWms(item.flag)) return false; // tela que só aparece com a função ligada no WMS
   if (!item.perm) return true;
   return perms.includes('*') || perms.includes(item.perm);
 }
