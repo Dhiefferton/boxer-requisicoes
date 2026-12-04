@@ -36,6 +36,7 @@ const SISTEMA = [
   { chave: 'relatorios', rota: '/relatorios', nome: 'Relatórios', icon: BarChart3, cor: '#0ea5e9', desc: 'Histórico do Pipefy' },
   { chave: 'painel', rota: '/painel-logistico', nome: 'Painel Logístico', icon: Gauge, cor: '#0f766e', desc: 'Indicadores e gestão' },
   { chave: 'frotas', rota: '/frotas', nome: 'Frotas', icon: CarFront, cor: '#0284c7', desc: 'Veículos, viagens e custos' },
+  { chave: 'wms', rota: '/wms', nome: 'Armazém (WMS)', icon: Warehouse, cor: '#2563eb', desc: 'Estoque, separação e embarque' },
   { chave: 'mrp', rota: '/mrp', nome: 'MRP', icon: BarChart3, cor: '#be185d', desc: 'Planejamento' },
   { chave: 'compras', rota: '/compras', nome: 'Compras', icon: ShoppingCart, cor: '#ca8a04', desc: 'Pedidos de compra' },
   { chave: 'necessidade_pecas', rota: '/necessidade-pecas', nome: 'Necessidade de Peças', icon: Puzzle, cor: '#dc2626', desc: 'Peças a comprar' },

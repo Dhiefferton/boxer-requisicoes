@@ -25,6 +25,7 @@ import LogisticaCif from './pages/operador/LogisticaCif';
 import QuadroPersonalizado from './pages/operador/QuadroPersonalizado';
 import Telas from './pages/operador/Telas';
 const FrotasApp = lazy(() => import('./frotas/FrotasApp'));
+const WmsApp = lazy(() => import('./wms/WmsApp'));
 const PainelLogistico = lazy(() => import('./pages/operador/PainelLogistico'));
 import Construtor from './pages/operador/Construtor';
 import Inicio from './pages/Inicio';
@@ -141,6 +142,9 @@ export default function App() {
             } />
             <Route path="/construtor" element={
               <RotaProtegida><Construtor /></RotaProtegida>
+            } />
+            <Route path="/wms/*" element={
+              <RotaTela tela="wms"><Suspense fallback={<div className="min-h-[50vh] flex items-center justify-center"><Spinner size={32} className="text-[var(--c-destaque)]" /></div>}><WmsApp /></Suspense></RotaTela>
             } />
             <Route path="/frotas/*" element={
               <RotaTela tela="frotas"><Suspense fallback={<div className="min-h-[50vh] flex items-center justify-center"><Spinner size={32} className="text-[var(--c-destaque)]" /></div>}><FrotasApp /></Suspense></RotaTela>

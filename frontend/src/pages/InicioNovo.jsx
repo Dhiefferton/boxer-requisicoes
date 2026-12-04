@@ -19,8 +19,7 @@ import api from '../services/api';
 import { Search, X, LayoutTemplate, Radar, Users, Fuel, FileText, UserCog, Settings } from 'lucide-react';
 import { construtorService } from '../services/api';
 import { ExternalLink, Gauge, ListChecks, RefreshCcw, PackageCheck, ScanLine, Smartphone, CarFront, CalendarDays, Route, ClipboardCheck, Calculator } from 'lucide-react';
-import { MODULOS, enderecoDe, abrirComLogin } from '../utils/modulos';
-import { ICONES_MODULO, semAcento, SISTEMA, GRUPOS, CORES_MODULO, CORES_QUADROS, useSidebarNova } from '../utils/menuSistema';
+import { ICONES_MODULO, semAcento, SISTEMA, GRUPOS, CORES_MODULO, CORES_QUADROS, useSidebarNova, montarModulos, usePermissoesWms } from '../utils/menuSistema';
 
 const AZUL = 'var(--c-destaque)';
 
@@ -87,16 +86,12 @@ export default function InicioNovo() {
     : [{ ...t, nome: nomes?.[t.chave] || t.nome }]))
     .map(t => ({ ...t, liberada: veTela(usuario, t.chave) })),
   [quadros, nomes, usuario]);
-  // Armazém (WMS) e Frotas: abrem o outro sistema em outra aba; só aparecem com endereço configurado
-  const modulos = useMemo(() => MODULOS.map(m => ({
-    ...m,
-    itens: m.itens.filter(i => m.chave === 'frotas' || enderecoDe(i)).map(i => ({
-      ...i, externo: m.chave === 'frotas' ? null : enderecoDe(i), rota: m.chave === 'frotas' ? (i.caminho === '/' ? '/frotas' : `/frotas${i.caminho}`) : undefined, icon: ICONES_MODULO[i.icone] || LayoutDashboard, cor: i.cor || CORES_MODULO[i.chave], liberada: veTela(usuario, m.chave),
-    })),
-  })).filter(m => m.itens.length), [usuario]);
+  // Armazém (WMS) e Frotas: abrem dentro do Operações (/wms, /frotas)
+  const permsWms = usePermissoesWms();
+  const modulos = useMemo(() => montarModulos(usuario, permsWms), [usuario, permsWms]);
   const grupos = [...GRUPOS.map(g => ({ ...g, itens: blocos.filter(b => b.grupo === g.chave) })), ...modulos];
   const todos = grupos.flatMap(g => g.itens);
-  const abrir = (b) => { if (!b.liberada) return; if (b.externo) abrirComLogin(b, b.externo); else navigate(b.rota); };
+  const abrir = (b) => { if (!b.liberada) return; navigate(b.rota); };
 
   const p = dados?.produtividade || {};
   const pessoas = Array.isArray(dados?.pessoas) ? dados.pessoas : null;
@@ -185,7 +180,7 @@ export default function InicioNovo() {
                       <div key={b.chave} role="button" tabIndex={b.liberada ? 0 : -1}
                         onClick={() => abrir(b)}
                         onKeyDown={e => { if (e.key === 'Enter') abrir(b); }}
-                        title={!b.liberada ? 'Você não tem acesso a esta tela' : b.externo ? `Abrir ${b.nome} (em outra aba)` : `Abrir ${b.nome}`}
+                        title={!b.liberada ? 'Você não tem acesso a esta tela' : `Abrir ${b.nome}`}
                         className={`group relative h-36 rounded-2xl border border-[var(--c-borda)] bg-[var(--c-superficie)] p-4 flex flex-col transition-colors ${b.liberada ? 'cursor-pointer hover:border-[var(--c-destaque)] hover:shadow-sm' : 'cursor-not-allowed opacity-50 grayscale'}`}>
                         <span className="w-10 h-10 rounded-xl flex items-center justify-center" style={{ background: b.liberada ? AZUL : '#4b5563' }}>
                           <Icon size={20} strokeWidth={1.75} className="text-white" />
@@ -198,7 +193,6 @@ export default function InicioNovo() {
                         )}
                         <span className="mt-auto flex items-center gap-1.5 text-sm font-semibold text-[var(--c-texto)] leading-tight">
                           <span className="line-clamp-2">{b.nome}</span>
-                          {b.externo && b.liberada && <ExternalLink size={12} className="shrink-0 text-[var(--c-suave)]" />}
                         </span>
                         <span className="text-[11px] text-[var(--c-suave)] mt-1 truncate">
                           {!b.liberada ? 'Sem acesso' : b.conta ? (qtd != null ? `${fmt(qtd)} card${qtd === 1 ? '' : 's'}` : '…') : b.desc}

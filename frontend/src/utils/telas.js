@@ -43,7 +43,7 @@ export const TELAS = [
   { chave: 'telas',      nome: 'Telas (criar e renomear)', rotas: ['/telas'],             legado: u => perfilEm(u, 'admin') ? 'editar' : 'nenhum' },
   // Outros sistemas abertos pela tela inicial (cada um continua com o próprio acesso lá dentro)
   // Sem acesso por padrão: libera por pessoa em Admin › Usuários (admin sempre tem)
-  { chave: 'wms',        nome: 'Armazém (WMS)',         rotas: [],                        legado: () => 'nenhum' },
+  { chave: 'wms',        nome: 'Armazém (WMS)',         rotas: ['/wms'],                        legado: () => 'nenhum' },
   { chave: 'frotas',     nome: 'Frotas',                rotas: ['/frotas'],               legado: () => 'nenhum' },
   // Painel Logístico (mesma tela, mesmo login): "Só ver" = leitura; "Ver e mexer" = importa planilhas e grava metas
   { chave: 'painel',     nome: 'Painel Logístico',      rotas: ['/painel-logistico'],     legado: u => perfilEm(u, 'admin') ? 'editar' : 'nenhum' },

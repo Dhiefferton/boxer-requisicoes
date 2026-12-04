@@ -1,8 +1,8 @@
 // ============================================================
 // utils/modulos.js — Armazém (WMS) e Frotas na tela inicial
 // ============================================================
-// Etapa 1 da união: os dois sistemas continuam rodando onde estão; o Início
-// do Boxer Operações só abre cada um (em outra aba). Bloco sem endereço não aparece.
+// WMS (/wms) e Frotas (/frotas) abrem DENTRO do Boxer Operações (04/12/2026: o WMS também).
+// O coletor do WMS continua existindo como app separado para os celulares do armazém.
 // Endereços: os de baixo, ou as variáveis do projeto na Vercel (VITE_WMS_URL, VITE_COLETOR_URL, VITE_FROTAS_URL).
 // ============================================================
 const limpo = (u) => String(u || '').trim().replace(/\/+$/, '');
@@ -23,15 +23,32 @@ export const enderecoDe = (item) => {
 // tela = chave em utils/telas.js (quem pode abrir); base = qual endereço; caminho = página dentro dele
 export const MODULOS = [
   {
+    // 04/12/2026: o WMS abre DENTRO do Operações (rota /wms), igual ao Frotas. "perm" = permissão do WMS
+    // (catálogo do wms-api): o menu mostra só o que a pessoa pode usar no WMS (depois de abrir o WMS uma vez).
+    // "basico" = aparece enquanto o menu ainda não sabe as permissões do WMS da pessoa.
     chave: 'wms', nome: 'Armazém (WMS)', resumo: 'recebimento, endereços, separação, embarque',
     itens: [
-      { chave: 'wms_painel', base: 'wms', caminho: '/', nome: 'Painel do armazém', desc: 'Visão geral', icone: 'painel' },
-      { chave: 'wms_pedidos', base: 'wms', caminho: '/pedidos', nome: 'Pedidos', desc: 'Fila de separação', icone: 'pedidos' },
-      { chave: 'wms_reposicao', base: 'wms', caminho: '/reposicao-kanban', nome: 'Reposição', desc: 'Picking e pulmão', icone: 'reposicao' },
-      { chave: 'wms_historico', base: 'wms', caminho: '/historico', nome: 'Histórico (jornada)', desc: 'Serial e pedido', icone: 'historico' },
-      { chave: 'wms_separacao', base: 'coletor', caminho: '/separacao-erp', nome: 'Separação', desc: 'No coletor', icone: 'separacao' },
-      { chave: 'wms_conferencia', base: 'coletor', caminho: '/conferencia-erp', nome: 'Conferência e embarque', desc: 'No coletor', icone: 'conferencia' },
-      { chave: 'wms_coletor', base: 'coletor', caminho: '/', nome: 'Coletor', desc: 'Abrir no celular', icone: 'coletor' },
+      { chave: 'wms_painel', base: 'wms', caminho: '/', nome: 'Mapa de ruas', desc: 'Visão do armazém', icone: 'painel', perm: 'dash.mapa', basico: true },
+      { chave: 'wms_pedidos', base: 'wms', caminho: '/pedidos', nome: 'Ordens de separação', desc: 'Fila de separação', icone: 'pedidos', perm: 'dash.pedidos', basico: true },
+      { chave: 'wms_envios', base: 'wms', caminho: '/envios', nome: 'Envios', desc: 'Minutas por transportadora', icone: 'envios', perm: 'dash.envios' },
+      { chave: 'wms_inventario', base: 'wms', caminho: '/divergencias', nome: 'Inventário', desc: 'Contagens e divergências', icone: 'inventario', perm: 'dash.divergencias' },
+      { chave: 'wms_produtos', base: 'wms', caminho: '/produtos', nome: 'Produtos', desc: 'Cadastro do WMS', icone: 'produtos', perm: 'dash.produtos' },
+      { chave: 'wms_unidades', base: 'wms', caminho: '/unidades', nome: 'Unidades', desc: 'Seriais e unidades', icone: 'unidades', perm: 'dash.unidades' },
+      { chave: 'wms_entradas', base: 'wms', caminho: '/entradas-manuais', nome: 'Entradas manuais', desc: 'Entrada sem NF', icone: 'entradas', perm: 'dash.entradas_manuais' },
+      { chave: 'wms_reposicao', base: 'wms', caminho: '/reposicao-kanban', nome: 'Reposição (Kanban)', desc: 'Picking e pulmão', icone: 'reposicao', perm: 'dash.reposicao_kanban', basico: true },
+      { chave: 'wms_pulmao', base: 'wms', caminho: '/estoque-pulmao', nome: 'Estoque Pulmão', desc: 'Pallets no pulmão', icone: 'pulmao', perm: 'dash.estoque_pulmao' },
+      { chave: 'wms_producao', base: 'wms', caminho: '/ordens-producao', nome: 'Ordens de produção', desc: 'Produção', icone: 'producao', perm: 'dash.ordens_producao' },
+      { chave: 'wms_lote', base: 'wms', caminho: '/controle-lote', nome: 'Controle de lote', desc: 'Lotes e reconciliação', icone: 'lote', perm: 'dash.controle_lote' },
+      { chave: 'wms_historico', base: 'wms', caminho: '/historico', nome: 'Histórico (jornada)', desc: 'Serial e pedido', icone: 'historico', perm: 'dash.historico', basico: true },
+      { chave: 'wms_relatorios', base: 'wms', caminho: '/relatorios', nome: 'Relatórios do WMS', desc: 'Relatórios e Excel', icone: 'relatorios', perm: 'dash.relatorios' },
+      { chave: 'wms_separacao', base: 'wms', caminho: '/coletor/separacao-erp', nome: 'Separação', desc: 'Bipagem dos pedidos', icone: 'separacao', perm: 'col.separacao', basico: true },
+      { chave: 'wms_conferencia', base: 'wms', caminho: '/coletor/conferencia-erp', nome: 'Conferência e embarque', desc: 'Conferência dos volumes', icone: 'conferencia', perm: 'col.conferencia', basico: true },
+      { chave: 'wms_coletor', base: 'wms', caminho: '/coletor', nome: 'Coletor', desc: 'Todas as telas do coletor', icone: 'coletor', basico: true },
+      { chave: 'wms_colaboradores', base: 'wms', caminho: '/colaboradores', nome: 'Colaboradores do WMS', desc: 'Usuários do WMS', icone: 'usuarios', perm: 'dash.colaboradores' },
+      { chave: 'wms_perfis_fiscais', base: 'wms', caminho: '/perfis-fiscais-devolucao', nome: 'Perfis fiscais (Devolução)', desc: 'Devolução', icone: 'configuracoes', perm: 'dash.perfis_fiscais' },
+      { chave: 'wms_perfis_separacao', base: 'wms', caminho: '/perfis-separacao', nome: 'Perfis de separação', desc: 'Separação', icone: 'configuracoes', perm: 'dash.perfis_separacao' },
+      { chave: 'wms_carga_almox', base: 'wms', caminho: '/carga-almoxarifado', nome: 'Carga do almoxarifado (Zen)', desc: 'Almoxarifado', icone: 'configuracoes', perm: 'dash.carga_almoxarifado' },
+      { chave: 'wms_acessos', base: 'wms', caminho: '/acessos', nome: 'Controle de acesso do WMS', desc: 'Perfis e permissões', icone: 'acessos', perm: 'dash.acessos' },
     ],
   },
   {
@@ -69,4 +86,21 @@ export async function abrirComLogin(item, url) {
     destino = u.toString();
   } catch { /* abre sem login único */ }
   janela.location.href = destino;
+}
+
+// Endereço interno (rota) de um item de módulo: /wms/... ou /frotas/...
+export const rotaDe = (item) => `/${item.base}${item.caminho === '/' ? '' : item.caminho}`;
+
+// Permissões do WMS da pessoa (guardadas pelo login do WMS neste navegador). null = ainda não sabe.
+export function permissoesWms() {
+  try {
+    const c = JSON.parse(localStorage.getItem('wms_colaborador') || 'null');
+    return Array.isArray(c?.permissoes) ? c.permissoes : null;
+  } catch { return null; }
+}
+// O item do WMS entra no menu? (sem informação: só os básicos)
+export function itemWmsVisivel(item, perms) {
+  if (!perms) return !!item.basico;
+  if (!item.perm) return true;
+  return perms.includes('*') || perms.includes(item.perm);
 }

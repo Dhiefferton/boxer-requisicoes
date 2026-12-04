@@ -1,0 +1,497 @@
+/* GERADO a partir do global.css do WMS (escopado para não mexer no visual do Boxer Operações). */
+.wms-painel, .wms-portal, #print-root, #print-root-termica {
+    --boxer-navy: #00083b;
+    --boxer-azul: #1d327b;
+    --boxer-vibrante: #0005e1;
+    --boxer-cyan: #25bbee;
+    --boxer-vermelho: #e30613;
+
+    --bg-page: #fafaf9;
+    --bg-card: #ffffff;
+    --border: #e2e4ea;
+    --text-primary: #14162b;
+    --text-secondary: #5c5f74;
+    --text-muted: #9296a8;
+
+    --success-bg: #e6f7ee;
+    --success-text: #0f6e3f;
+    --warning-bg: #fff4e0;
+    --warning-text: #8a5a00;
+    --danger-bg: #fdeceb;
+    --danger-text: #b3141f;
+    --accent-bg: #e8ecfd;
+    --accent-text: var(--boxer-vibrante);
+    --neutro-bg: #eef0f4;
+    --neutro-text: #565a6e;
+    /* Só pro estoque flutuante (Mapa de ruas, andar 1) - separa
+       visualmente "ocupado no flutuante" de "ocupado no vertical"
+       (que usa --danger-*), já que são conceitos diferentes (posição
+       dedicada por modelo vs pallet inteiro). Tom baseado no
+       --boxer-cyan. */
+    --flutuante-bg: #e3f6fc;
+    --flutuante-text: #0e7490;
+
+    /* Só pras 4 posições fixas do Estoque Devolução (Mapa de ruas,
+       andar 1, enderecos.reservado_estoque_devolucao) - precisam
+       aparecer com uma cor própria mesmo vazias, já que ficam sempre
+       reservadas pra esse fim (diferente de uma posição flutuante
+       comum, que só "acende" quando reservada pra um modelo). Tom
+       roxo, não usado em nenhum outro badge/estado. */
+    --devolucao-bg: #f3e8fd;
+    --devolucao-text: #6b21a8;
+
+    /* Posição flutuante "multi-SKU" (01/10/2026, a pedido do
+       Dhiefferton) - mesma ideia do Estoque Devolução (até 10 SKUs
+       diferentes dividindo a posição), só que pra qualquer posição do
+       andar 1 que o Dhiefferton escolher converter pelo Mapa de ruas,
+       não só as 4 fixas da devolução. Tom verde-lima, não usado em
+       nenhum outro badge/estado (diferente do --success verde-escuro). */
+    --multisku-bg: #f1f8e0;
+    --multisku-text: #4d7c0f;
+
+    /* Cor de fundo da topbar (menu recolhido + dropdown do usuário -
+       antiga sidebar fixa) - navy fixo no claro (decisao de design
+       anterior). No escuro, ela troca sozinha (ver bloco
+       [data-theme="escuro"] abaixo) pra combinar com o resto da
+       tela em vez de destoar como um bloco azul vibrante sobre um
+       fundo quase preto. Mantém o nome --sidebar-bg pra não mexer
+       em variável usada em outros lugares. */
+    --sidebar-bg: var(--boxer-navy);
+
+    --radius: 10px;
+    --font-sans: 'Inter', sans-serif;
+    --font-display: 'Sora', 'Inter', sans-serif;
+}
+
+/* Tema escuro - segue a paleta do "Boxer Requisições" (referência
+   passada pelo usuário): fundo quase preto, cards levemente mais
+   claros, azul-índigo como cor de destaque no lugar do azul-vibrante
+   padrão. Só troca as variáveis semânticas (bg/texto/borda/badges) -
+   a sidebar e a tela de login continuam fixas em azul-marinho, como
+   já eram antes dessa opção existir. */
+html:not([data-tema="claro"]) :is(.wms-painel, .wms-portal) {
+    color-scheme: dark;
+    --bg-page: #0f1117;
+    --bg-card: #1a1d27;
+    --border: #262b3a;
+    --text-primary: #f2f3f8;
+    --text-secondary: #9aa0b8;
+    --text-muted: #6b7086;
+
+    --success-bg: #16372d;
+    --success-text: #22c55e;
+    --warning-bg: #3a2e12;
+    --warning-text: #f2a93c;
+    --danger-bg: #3b2029;
+    --danger-text: #ef4444;
+    --accent-bg: #1f253c;
+    --accent-text: #6b86f8;
+    --neutro-bg: #262b3a;
+    --neutro-text: #9aa0b8;
+    --flutuante-bg: #103544;
+    --flutuante-text: #38bdf8;
+    --devolucao-bg: #2e1a42;
+    --devolucao-text: #c084fc;
+    --multisku-bg: #263a14;
+    --multisku-text: #a3e635;
+
+    --boxer-vibrante: #4f6ef7;
+
+    /* Sidebar deixa de ser o navy vibrante do tema claro e passa a
+       usar o mesmo tom de superficie dos cards - fica discreta,
+       igual ao resto da tela, em vez de destoar. */
+    --sidebar-bg: #161a26;
+}
+
+.wms-painel *, .wms-portal * { box-sizing: border-box; }
+
+.wms-painel, .wms-portal {
+    margin: 0;
+    font-family: var(--font-sans);
+    background: var(--bg-page);
+    color: var(--text-primary);
+}
+
+.wms-painel h1, .wms-portal h1, .wms-painel h2, .wms-portal h2, .wms-painel h3, .wms-portal h3 {
+    font-family: var(--font-display);
+    font-weight: 600;
+    margin: 0;
+}
+
+.wms-painel button, .wms-portal button {
+    font-family: var(--font-sans);
+    font-size: 14px;
+    border-radius: var(--radius);
+    border: 1px solid var(--border);
+    background: var(--bg-card);
+    padding: 8px 14px;
+    cursor: pointer;
+}
+
+.wms-painel button.primary, .wms-portal button.primary {
+    background: var(--boxer-vibrante);
+    color: #fff;
+    border-color: var(--boxer-vibrante);
+}
+
+/* Sem isso, um botão desabilitado (ex.: "Lançar entrada" com campo
+   obrigatório vazio) fica com a MESMA aparência de um habilitado -
+   o clique simplesmente não faz nada, sem nenhuma pista visual do
+   motivo. Aplica pra qualquer botão do app (specificity de classe
+   tipo .wms-toolbar-btn:disabled continua vencendo essa regra mais
+   genérica onde já existe uma opacidade própria). */
+.wms-painel button:disabled, .wms-portal button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.wms-painel input, .wms-portal input, .wms-painel select, .wms-portal select, .wms-painel textarea, .wms-portal textarea {
+    font-family: var(--font-sans);
+    font-size: 14px;
+    border-radius: var(--radius);
+    border: 1px solid var(--border);
+    padding: 8px 10px;
+    background: var(--bg-card);
+    color: var(--text-primary);
+}
+
+/* Sem isso, o navegador usa o próprio destaque de campo
+   preenchido automaticamente (amarelo, às vezes bem escuro sobre
+   telas com fundo escuro, tipo a tela de login) em vez da cor do
+   app - aqui força o fundo/texto normal do campo mesmo quando o
+   Chrome marca ele como autofill. */
+.wms-painel input:-webkit-autofill,
+.wms-portal input:-webkit-autofill,
+.wms-painel input:-webkit-autofill:hover,
+.wms-portal input:-webkit-autofill:hover,
+.wms-painel input:-webkit-autofill:focus,
+.wms-portal input:-webkit-autofill:focus,
+.wms-painel input:-webkit-autofill:active,
+.wms-portal input:-webkit-autofill:active {
+    -webkit-text-fill-color: var(--text-primary);
+    -webkit-box-shadow: 0 0 0 1000px var(--bg-card) inset;
+    box-shadow: 0 0 0 1000px var(--bg-card) inset;
+    transition: background-color 9999s ease-in-out 0s;
+}
+
+/* input[type=search] é usado no campo de busca de usuário do login,
+   só pra evitar que o Chrome trate o campo como "usuário" de login e
+   mostre o popup nativo de gerenciador de senhas por cima da nossa
+   lista de sugestões - sem isso o Chrome usa esse popup e nunca
+   chega a mostrar as sugestões de nome que a gente busca. Escondemos
+   os enfeites nativos que esse tipo de campo traz (X de limpar, lupa)
+   já que usamos nosso próprio ícone. */
+.wms-painel input[type='search']::-webkit-search-decoration,
+.wms-portal input[type='search']::-webkit-search-decoration,
+.wms-painel input[type='search']::-webkit-search-cancel-button,
+.wms-portal input[type='search']::-webkit-search-cancel-button,
+.wms-painel input[type='search']::-webkit-search-results-button,
+.wms-portal input[type='search']::-webkit-search-results-button,
+.wms-painel input[type='search']::-webkit-search-results-decoration,
+.wms-portal input[type='search']::-webkit-search-results-decoration {
+    -webkit-appearance: none;
+    appearance: none;
+}
+
+.wms-painel .card, .wms-portal .card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 1rem 1.25rem;
+}
+
+.wms-painel .badge, .wms-portal .badge {
+    font-size: 11px;
+    padding: 3px 10px;
+    border-radius: var(--radius);
+    font-weight: 500;
+}
+.wms-painel .badge.success, .wms-portal .badge.success { background: var(--success-bg); color: var(--success-text); }
+.wms-painel .badge.warning, .wms-portal .badge.warning { background: var(--warning-bg); color: var(--warning-text); }
+.wms-painel .badge.danger,  .wms-portal .badge.danger  { background: var(--danger-bg);  color: var(--danger-text); }
+.wms-painel .badge.accent,  .wms-portal .badge.accent  { background: var(--accent-bg);  color: var(--accent-text); }
+.wms-painel .badge.neutro,  .wms-portal .badge.neutro  { background: var(--neutro-bg);  color: var(--neutro-text); }
+
+/* Etiqueta de pallet (entrada manual no vertical) */
+.etiqueta-imprimir, .wms-painel .etiqueta-imprimir, .wms-portal .etiqueta-imprimir {
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 12px;
+    margin-top: 12px;
+}
+.etiqueta-conteudo, .wms-painel .etiqueta-conteudo, .wms-portal .etiqueta-conteudo {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+.etiqueta-texto, .wms-painel .etiqueta-texto, .wms-portal .etiqueta-texto { flex: 1; min-width: 0; }
+.etiqueta-codigo, .wms-painel .etiqueta-codigo, .wms-portal .etiqueta-codigo { font-size: 11px; color: #666; margin: 0 0 2px; font-family: monospace; }
+.etiqueta-sku, .wms-painel .etiqueta-sku, .wms-portal .etiqueta-sku { font-size: 16px; font-weight: 700; margin: 0 0 2px; color: #000; }
+.etiqueta-descricao, .wms-painel .etiqueta-descricao, .wms-portal .etiqueta-descricao { font-size: 12px; margin: 0 0 4px; color: #333; }
+.etiqueta-linha, .wms-painel .etiqueta-linha, .wms-portal .etiqueta-linha { font-size: 12px; margin: 0; color: #333; }
+
+/* Topbar (menu recolhido + dropdown do usuário) - troquei a sidebar
+   fixa por isso, então o hover dos itens desses dois painéis vive
+   aqui (não dá pra fazer :hover em style inline). */
+.wms-painel .wms-menu-link:hover, .wms-portal .wms-menu-link:hover { background: rgba(255,255,255,0.05); }
+.wms-painel .wms-user-btn:hover, .wms-portal .wms-user-btn:hover { background: rgba(255,255,255,0.06); }
+
+/* Barra de ferramentas com ícones (buscar/atualizar/ação em lote) -
+   substitui os cards de busca com botão de texto nas telas de lista.
+   Referência: mockup "Opção 3" (ícone de lupa + campo + ícones de
+   ação numa linha só). Usada junto com a classe "card". */
+.wms-painel .wms-toolbar, .wms-portal .wms-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+.wms-painel .wms-toolbar-btn, .wms-portal .wms-toolbar-btn {
+    width: 34px;
+    height: 34px;
+    border-radius: 8px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text-secondary);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    padding: 0;
+    flex-shrink: 0;
+}
+.wms-painel .wms-toolbar-btn:hover:not(:disabled), .wms-portal .wms-toolbar-btn:hover:not(:disabled) { background: var(--bg-page); color: var(--text-primary); }
+.wms-painel .wms-toolbar-btn.ativo, .wms-portal .wms-toolbar-btn.ativo { background: var(--accent-bg); color: var(--accent-text); }
+.wms-painel .wms-toolbar-btn.primary, .wms-portal .wms-toolbar-btn.primary { background: var(--boxer-vibrante); color: #fff; }
+.wms-painel .wms-toolbar-btn.primary:hover:not(:disabled), .wms-portal .wms-toolbar-btn.primary:hover:not(:disabled) { filter: brightness(1.1); background: var(--boxer-vibrante); }
+.wms-painel .wms-toolbar-btn:disabled, .wms-portal .wms-toolbar-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.wms-painel .wms-toolbar-sep, .wms-portal .wms-toolbar-sep { width: 1px; height: 22px; background: var(--border); margin: 0 4px; flex-shrink: 0; }
+.wms-painel .wms-toolbar-input, .wms-portal .wms-toolbar-input {
+    flex: 1;
+    min-width: 160px;
+    max-width: 360px;
+    margin: 0 !important;
+}
+
+/* Menu "⋮ mais ações" por linha de tabela - mesma referência do
+   mockup (ícone de imprimir separado + o resto agrupado aqui).
+   Renderizado via portal (position/top/left ficam inline, calculados
+   a partir do botão) pra não ser cortado por tabelas com scroll
+   (overflow) - aqui só a aparência. */
+.wms-painel .wms-acoes-menu-lista, .wms-portal .wms-acoes-menu-lista {
+    min-width: 170px;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    box-shadow: 0 12px 28px rgba(0,0,0,0.28);
+    padding: 6px;
+}
+.wms-painel .wms-acoes-menu-item, .wms-portal .wms-acoes-menu-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 8px 10px;
+    font-size: 13px;
+    color: var(--text-primary);
+    background: transparent;
+    border: none;
+    border-radius: 7px;
+    cursor: pointer;
+    text-align: left;
+    font-family: var(--font-sans);
+}
+.wms-painel .wms-acoes-menu-item:hover, .wms-portal .wms-acoes-menu-item:hover { background: var(--bg-page); }
+.wms-painel .wms-acoes-menu-item.perigo, .wms-portal .wms-acoes-menu-item.perigo { color: var(--danger-text); }
+
+/* #print-root fica fora da árvore do app (colado no <body>) -
+   invisível na tela normal, e é a ÚNICA coisa que aparece na hora
+   de imprimir. */
+#print-root { display: none; }
+
+@media print {
+    body > #root { display: none !important; }
+    #print-root { display: block !important; }
+
+    /* Etiqueta de pallet: uma por página, 10x6cm em pé */
+    @page pallet { size: 10cm 6cm landscape; margin: 0; }
+    #print-root .etiqueta-imprimir {
+        page: pallet;
+        border: none;
+        margin: 0;
+        padding: 4mm;
+        width: 10cm;
+    }
+    #print-root .etiqueta-imprimir:not(:last-child) { page-break-after: always; }
+}
+
+/* ===== Layout com sidebar (LayoutSidebar.jsx) - estilo Boxer Requisições =====
+   Painel escuro fixo à esquerda (usa --sidebar-bg, que já troca entre os
+   temas claro/escuro), itens com ícone + rótulo, ativo em azul. Recolhe pra
+   uma barra de ícones; no celular vira um drawer aberto pelo botão do topo. */
+.wms-painel .wms-shell, .wms-portal .wms-shell { display: flex; min-height: 100vh; }
+.wms-painel .wms-shell-main, .wms-portal .wms-shell-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+
+.wms-painel .wms-sb, .wms-portal .wms-sb {
+    width: 232px;
+    flex-shrink: 0;
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    background: var(--sidebar-bg);
+    border-right: 1px solid rgba(255,255,255,0.07);
+    z-index: 40;
+    transition: width 0.18s ease;
+}
+.wms-painel .wms-sb.recolhida, .wms-portal .wms-sb.recolhida { width: 68px; }
+
+.wms-painel .wms-sb-topo, .wms-portal .wms-sb-topo {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 16px 16px 14px;
+    text-decoration: none;
+    min-height: 66px;
+}
+.wms-painel .wms-sb.recolhida .wms-sb-topo, .wms-portal .wms-sb.recolhida .wms-sb-topo { justify-content: center; padding-left: 0; padding-right: 0; }
+.wms-painel .wms-sb-logo, .wms-portal .wms-sb-logo { width: 34px; height: 34px; border-radius: 9px; flex-shrink: 0; }
+.wms-painel .wms-sb-marca, .wms-portal .wms-sb-marca {
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: 15px;
+    color: #fff;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.wms-painel .wms-sb-nav, .wms-portal .wms-sb-nav {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 4px 10px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+.wms-painel .wms-sb-nav::-webkit-scrollbar, .wms-portal .wms-sb-nav::-webkit-scrollbar { width: 6px; }
+.wms-painel .wms-sb-nav::-webkit-scrollbar-thumb, .wms-portal .wms-sb-nav::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.14); border-radius: 3px; }
+
+.wms-painel .wms-sb-item, .wms-portal .wms-sb-item {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    width: 100%;
+    padding: 9px 12px;
+    border: none;
+    border-radius: 10px;
+    background: transparent;
+    color: rgba(255,255,255,0.72);
+    font-family: var(--font-sans);
+    font-size: 13.5px;
+    font-weight: 500;
+    text-align: left;
+    text-decoration: none;
+    white-space: nowrap;
+    cursor: pointer;
+}
+.wms-painel .wms-sb-item:hover, .wms-portal .wms-sb-item:hover { background: rgba(255,255,255,0.07); color: #fff; }
+.wms-painel .wms-sb-item.ativo, .wms-portal .wms-sb-item.ativo { background: rgba(79,110,247,0.2); color: #8fa3ff; font-weight: 600; }
+.wms-painel .wms-sb-item.wms-sb-grupo.tem-ativo, .wms-portal .wms-sb-item.wms-sb-grupo.tem-ativo { color: #8fa3ff; }
+.wms-painel .wms-sb-rotulo, .wms-portal .wms-sb-rotulo { overflow: hidden; text-overflow: ellipsis; }
+.wms-painel .wms-sb.recolhida .wms-sb-item, .wms-portal .wms-sb.recolhida .wms-sb-item { justify-content: center; padding: 10px 0; }
+
+.wms-painel .wms-sb-sub, .wms-portal .wms-sb-sub {
+    margin: 2px 0 4px 21px;
+    padding-left: 8px;
+    border-left: 1px solid rgba(255,255,255,0.09);
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+.wms-painel .wms-sb-sub .wms-sb-item, .wms-portal .wms-sb-sub .wms-sb-item { padding: 7px 10px; font-size: 13px; }
+
+.wms-painel .wms-sb-sep, .wms-portal .wms-sb-sep { height: 1px; background: rgba(255,255,255,0.08); margin: 6px 6px; flex-shrink: 0; }
+
+.wms-painel .wms-sb-rodape, .wms-portal .wms-sb-rodape { padding: 12px 12px 14px; border-top: 1px solid rgba(255,255,255,0.08); }
+.wms-painel .wms-sb-user, .wms-portal .wms-sb-user { padding: 0 4px; min-width: 0; }
+.wms-painel .wms-sb-user-nome, .wms-portal .wms-sb-user-nome { color: #fff; font-size: 13.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wms-painel .wms-sb-user-perfil, .wms-portal .wms-sb-user-perfil { color: rgba(255,255,255,0.5); font-size: 12px; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wms-painel .wms-sb-avatar, .wms-portal .wms-sb-avatar {
+    width: 36px; height: 36px; margin: 0 auto; border-radius: 50%;
+    background: var(--boxer-vibrante); color: #fff; font-weight: 700; font-size: 14px;
+    display: flex; align-items: center; justify-content: center;
+}
+
+.wms-painel .wms-sb-acoes, .wms-portal .wms-sb-acoes { display: flex; align-items: center; gap: 2px; margin-top: 10px; }
+.wms-painel .wms-sb.recolhida .wms-sb-acoes, .wms-portal .wms-sb.recolhida .wms-sb-acoes { flex-direction: column; gap: 4px; }
+.wms-painel .wms-sb-ico, .wms-portal .wms-sb-ico {
+    width: 34px; height: 34px; padding: 0; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+    border: none; border-radius: 8px; background: transparent;
+    color: rgba(255,255,255,0.62); cursor: pointer;
+}
+.wms-painel .wms-sb-ico:hover, .wms-portal .wms-sb-ico:hover { background: rgba(255,255,255,0.08); color: #fff; }
+.wms-painel .wms-sb-recolher, .wms-portal .wms-sb-recolher { margin-left: auto; }
+.wms-painel .wms-sb.recolhida .wms-sb-recolher, .wms-portal .wms-sb.recolhida .wms-sb-recolher { margin-left: 0; }
+
+.wms-painel .wms-sb-overlay, .wms-portal .wms-sb-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 39; }
+
+/* Faixa do topo da área de conteúdo: título da página (useDefinirTitulo)
+   e, no celular, o botão que abre a sidebar. Altura 56px igual ao Topbar
+   antigo - as telas que calculam calc(100vh - 104px) continuam certas. */
+.wms-painel .wms-shell-header, .wms-portal .wms-shell-header {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    height: 56px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 0 2rem;
+    background: var(--bg-page);
+    border-bottom: 1px solid var(--border);
+}
+.wms-painel .wms-shell-titulo, .wms-portal .wms-shell-titulo {
+    margin: 0; min-width: 0; font-size: 17px; font-weight: 700; color: var(--text-primary);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.wms-painel .wms-shell-menu-btn, .wms-portal .wms-shell-menu-btn {
+    display: none; width: 40px; height: 40px; padding: 0; flex-shrink: 0;
+    align-items: center; justify-content: center;
+    border: 1px solid var(--border); border-radius: 10px; background: var(--bg-card); color: var(--text-primary);
+}
+.wms-painel .wms-shell-conteudo, .wms-portal .wms-shell-conteudo { flex: 1; min-width: 0; padding: 1.5rem 2rem; }
+
+@media (min-width: 901px) {
+    .wms-painel .wms-shell-header.sem-titulo, .wms-portal .wms-shell-header.sem-titulo { display: none; }
+}
+
+@media (max-width: 900px) {
+    .wms-painel .wms-sb, .wms-portal .wms-sb {
+        position: fixed;
+        left: 0; top: 0; bottom: 0;
+        width: 264px;
+        transform: translateX(-100%);
+        transition: transform 0.18s ease;
+        box-shadow: none;
+    }
+    .wms-painel .wms-sb.mobile-aberta, .wms-portal .wms-sb.mobile-aberta { transform: translateX(0); box-shadow: 0 0 40px rgba(0,0,0,0.5); }
+    .wms-painel .wms-shell-menu-btn, .wms-portal .wms-shell-menu-btn { display: flex; }
+    .wms-painel .wms-shell-header, .wms-portal .wms-shell-header { padding: 0 12px; }
+    .wms-painel .wms-shell-conteudo, .wms-portal .wms-shell-conteudo { padding: 1rem; }
+}
+
+/* ===== Moldura dentro do Boxer Operações (LayoutWms.jsx) ===== */
+.wms-painel { background: var(--bg-page); color: var(--text-primary); font-family: var(--font-sans); min-height: 100%; }
+.wms-painel .wms-embutido { display: flex; flex-direction: column; min-height: 100%; }
+.wms-painel .wms-embutido-topo { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 14px 24px 0; }
+.wms-painel .wms-embutido-conteudo { flex: 1; min-width: 0; padding: 1rem 1.5rem 1.5rem; }
+@media (max-width: 900px) {
+    .wms-painel .wms-embutido-topo { padding: 10px 12px 0; }
+    .wms-painel .wms-embutido-conteudo { padding: 0.75rem; }
+}

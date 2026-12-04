@@ -16,7 +16,6 @@ import { useAuth } from '../../context/AuthContext';
 import { useTema } from '../../context/TemaContext';
 import { veTela } from '../../utils/telas';
 import api, { construtorService } from '../../services/api';
-import { abrirComLogin } from '../../utils/modulos';
 import { useGruposMenu, semAcento } from '../../utils/menuSistema';
 import logoBoxer from '../../assets/logo-boxer.svg';
 
@@ -67,7 +66,7 @@ export default function SidebarBoxer({ recolhida, onRecolher, onSair, carrinho }
   const itensFav = todosItens.filter(i => favoritas.includes(i.chave));
 
   // Grupos abertos (lembrado); abre sozinho o grupo da tela atual
-  const ativo = (i) => i.rota && (pathname === i.rota || pathname.startsWith(`${i.rota}/`));
+  const ativo = (i) => i.rota && (pathname === i.rota || (!i.fim && pathname.startsWith(`${i.rota}/`)));
   const [abertos, setAbertos] = useState(() => lerJson('boxer_sidebar_grupos', { logistica: true }));
   useEffect(() => {
     const g = todosGrupos.find(gr => gr.itens.some(ativo));
@@ -75,7 +74,7 @@ export default function SidebarBoxer({ recolhida, onRecolher, onSair, carrinho }
   }, [pathname, todosGrupos.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const alternarGrupo = (k) => setAbertos(a => { const n = { ...a, [k]: !a[k] }; gravar('boxer_sidebar_grupos', n); return n; });
 
-  const abrir = (i) => { if (i.externo) abrirComLogin(i, i.externo); else navigate(i.rota); };
+  const abrir = (i) => navigate(i.rota);
 
   // Busca (Ctrl K): telas + registros (cliente, CPF/CNPJ, NS, pedido, NF), igual à barra do topo
   const [buscando, setBuscando] = useState(false);
@@ -100,7 +99,6 @@ export default function SidebarBoxer({ recolhida, onRecolher, onSair, carrinho }
         onClick={() => abrir(i)} onKeyDown={e => { if (e.key === 'Enter') abrir(i); }}>
         {(!sub || recolhida) && i.icon && <i.icon size={recolhida ? 18 : 16} className="shrink-0" />}
         {!recolhida && <span className="truncate flex-1">{i.nome}</span>}
-        {!recolhida && i.externo && <ExternalLink size={12} className="shrink-0 opacity-50" />}
         {!recolhida && !['admin', 'integracoes', 'telas', 'construtor'].includes(i.chave) && (
           <button onClick={e => { e.stopPropagation(); alternarFavorita(i.chave); }} aria-label={fav ? 'Tirar das favoritas' : 'Favoritar'}
             className={`shrink-0 ${fav ? 'opacity-100' : 'opacity-0 group-hover:opacity-60 hover:!opacity-100'}`}>
