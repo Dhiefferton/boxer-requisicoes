@@ -45,7 +45,6 @@ export const MODULOS = [
       { chave: 'wms_colaboradores', base: 'wms', caminho: '/colaboradores', nome: 'Colaboradores do WMS', desc: 'Usuários do WMS', icone: 'usuarios', perm: 'dash.colaboradores' },
       { chave: 'wms_perfis_fiscais', base: 'wms', caminho: '/perfis-fiscais-devolucao', nome: 'Perfis fiscais (Devolução)', desc: 'Devolução', icone: 'configuracoes', perm: 'dash.perfis_fiscais' },
       { chave: 'wms_perfis_separacao', base: 'wms', caminho: '/perfis-separacao', nome: 'Perfis de separação', desc: 'Separação', icone: 'configuracoes', perm: 'dash.perfis_separacao' },
-      { chave: 'wms_carga_almox', base: 'wms', caminho: '/carga-almoxarifado', nome: 'Carga do almoxarifado (Zen)', desc: 'Almoxarifado', icone: 'configuracoes', perm: 'dash.carga_almoxarifado' },
       { chave: 'wms_acessos', base: 'wms', caminho: '/acessos', nome: 'Controle de acesso do WMS', desc: 'Perfis e permissões', icone: 'acessos', perm: 'dash.acessos' },
       { chave: 'wms_coletor', base: 'wms', caminho: '/coletor', nome: 'Menu do coletor', desc: 'Todas as telas do coletor', secao: 'Coletor', icone: 'coletor', basico: true },
       { chave: 'wms_col_recebimento', base: 'wms', caminho: '/coletor/nf-importacao', nome: 'Recebimento (NF)', desc: 'Entrada por nota', secao: 'Coletor', icone: 'entradas', perm: 'col.nf_importacao' },

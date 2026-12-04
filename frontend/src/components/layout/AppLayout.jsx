@@ -78,7 +78,7 @@ export default function AppLayout({ children }) {
   ].filter(item => item.tela === 'inicio' || veTela(usuario, item.tela))
     .map(item => ({ ...item, label: nomesTelas[item.tela] || item.label }));
   // Criar e renomear telas: só o admin
-  if (usuario?.perfil === 'admin') navItems.push({ to: '/telas', icon: LayoutGrid, label: 'Telas', tela: 'telas' });
+  if (usuario?.perfil === 'admin') navItems.push({ to: '/construtor', icon: LayoutGrid, label: 'Construtor de telas', tela: 'telas' });
   // Tela aberta com "Só ver": aviso no topo (o servidor bloqueia salvar/mover/criar/excluir)
   const { pathname } = useLocation();
   const telaAtual = telaDaRota(pathname);

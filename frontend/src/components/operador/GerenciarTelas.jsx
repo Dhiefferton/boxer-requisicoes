@@ -1,24 +1,24 @@
 // ============================================================
-// pages/operador/Telas.jsx — Criar telas novas e renomear telas (só admin)
+// components/operador/GerenciarTelas.jsx — Telas criadas e nomes das telas do sistema
 // ============================================================
+// 04/12/2026: era a tela "Criar tela" (/telas), que saiu do menu. O que ela fazia e o
+// Construtor não fazia veio para cá e aparece dentro do Construtor de telas:
 // Telas do sistema: muda o nome que aparece no menu, no título e em
 // Admin > Usuários (o funcionamento não muda). Telas criadas: quadros de cards
 // (colunas e campos na engrenagem da própria tela). Quem pode ver/mexer em cada
 // tela criada é escolhido em Admin > Usuários (o padrão é só o admin).
 // ============================================================
 import { useEffect, useState } from 'react';
-import { Link, Navigate } from 'react-router-dom';
-import { LayoutGrid, Plus, Save, ExternalLink, RotateCcw, Check } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Plus, Save, ExternalLink, RotateCcw, Check } from 'lucide-react';
 import { telasService } from '../../services/api';
 import { Spinner } from '../../components/ui';
-import { useAuth } from '../../context/AuthContext';
-import { TELAS, veTela } from '../../utils/telas';
+import { TELAS } from '../../utils/telas';
 import { recarregarTelas } from '../../utils/nomesTelas';
 
 const inp = 'w-full bg-[var(--c-fundo)] border border-[var(--c-borda)] text-[var(--c-texto)] rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:border-[var(--c-destaque)]';
 
-export default function Telas() {
-  const { usuario } = useAuth();
+export default function GerenciarTelas({ criarRapido = true }) {
   const [dados, setDados] = useState(null);
   const [nomes, setNomes] = useState({});
   const [nomesQ, setNomesQ] = useState({});
@@ -32,7 +32,6 @@ export default function Telas() {
     setNomesQ(Object.fromEntries((d.quadros || []).map(q => [q.id, q.nome])));
   }
   useEffect(() => { carregar(); }, []);
-  if (!veTela(usuario, 'telas')) return <Navigate to="/inicio" replace />;
   if (!dados) return <div className="flex justify-center py-16"><Spinner className="text-[var(--c-destaque)]" /></div>;
 
   const aviso = (ok, txt) => { setMsg({ ok, txt }); setTimeout(() => setMsg(null), 4000); };
@@ -63,27 +62,23 @@ export default function Telas() {
     ...quadros.filter(o => o.id !== q.id && o.ativo).map(o => ({ chave: `quadro_${o.id}`, nome: o.nome })),
   ];
   return (
-    <div className="space-y-5 max-w-4xl">
-      <div>
-        <h1 className="text-lg font-bold text-[var(--c-texto)] flex items-center gap-2"><LayoutGrid size={18} /> Telas</h1>
-        <p className="text-sm text-[var(--c-suave)] mt-0.5">Crie telas novas (quadros de cards) e mude o nome das telas do sistema.</p>
-      </div>
+    <div className="space-y-5">
       {msg && <p className={`text-xs ${msg.ok ? 'text-green-400' : 'text-red-400'}`}>{msg.txt}</p>}
 
       {/* Telas criadas */}
       <div className="rounded-xl border border-[var(--c-borda)] bg-[var(--c-superficie)] p-4 space-y-3">
-        <p className="text-sm font-bold text-[var(--c-texto)]">Telas criadas</p>
+        <p className="text-sm font-bold text-[var(--c-texto)]">Todas as telas criadas</p>
         <p className="text-[11px] text-[var(--c-suave)]">
           Cada tela é um quadro de cards, como a Lojinha: crie as colunas e os campos (inclusive o formulário do "Novo card") na engrenagem da tela.
           Quem pode ver ou mexer é escolhido em Admin › Usuários — no começo, só o admin vê.
         </p>
-        <div className="flex gap-2">
+        {criarRapido && <div className="flex gap-2">
           <input value={novo} onChange={e => setNovo(e.target.value)} onKeyDown={e => e.key === 'Enter' && criar()} placeholder="Nome da tela nova (ex.: Garantias)" className={inp} />
           <button onClick={criar} disabled={!novo.trim() || ocupado === 'criar'}
             className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--c-destaque)] text-white disabled:opacity-40">
-            {ocupado === 'criar' ? <Spinner size={12} /> : <Plus size={12} />} Criar tela
+            {ocupado === 'criar' ? <Spinner size={12} /> : <Plus size={12} />} Criar tela em branco
           </button>
-        </div>
+        </div>}
         {!quadros.length && <p className="text-xs text-[var(--c-suave)]">Nenhuma tela criada ainda.</p>}
         <div className="divide-y divide-[var(--c-borda)]">
           {quadros.map(q => (

@@ -23,7 +23,6 @@ import NecessidadePecas from './pages/operador/NecessidadePecas';
 import LojinhaBoxer from './pages/operador/LojinhaBoxer';
 import LogisticaCif from './pages/operador/LogisticaCif';
 import QuadroPersonalizado from './pages/operador/QuadroPersonalizado';
-import Telas from './pages/operador/Telas';
 const FrotasApp = lazy(() => import('./frotas/FrotasApp'));
 const WmsApp = lazy(() => import('./wms/WmsApp'));
 const PainelLogistico = lazy(() => import('./pages/operador/PainelLogistico'));
@@ -152,9 +151,8 @@ export default function App() {
             <Route path="/painel-logistico" element={
               <RotaTela tela="painel"><Suspense fallback={null}><PainelLogistico /></Suspense></RotaTela>
             } />
-            <Route path="/telas" element={
-              <RotaTela tela="telas"><Telas /></RotaTela>
-            } />
+            {/* "Criar tela" saiu (04/12/2026): tudo dela está no Construtor de telas */}
+            <Route path="/telas" element={<Navigate to="/construtor" replace />} />
             <Route path="/lojinha" element={
               <RotaTela tela="lojinha"><LojinhaBoxer /></RotaTela>
             } />

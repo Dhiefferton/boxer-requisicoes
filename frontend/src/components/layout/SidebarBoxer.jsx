@@ -40,8 +40,7 @@ export default function SidebarBoxer({ recolhida, onRecolher, onSair, carrinho }
     itens: [
       veTela(usuario, 'admin') && { chave: 'admin', rota: '/admin', nome: 'Admin', icon: ShieldCheck, liberada: true },
       veTela(usuario, 'integracoes') && { chave: 'integracoes', rota: '/integracoes', nome: 'Integrações', icon: Database, liberada: true },
-      veTela(usuario, 'telas') && { chave: 'telas', rota: '/telas', nome: 'Criar tela', icon: Plus, liberada: true },
-      construtor && { chave: 'construtor', rota: '/construtor', nome: 'Construtor de telas', icon: LayoutTemplate, liberada: true },
+      (construtor || veTela(usuario, 'telas')) && { chave: 'construtor', rota: '/construtor', nome: 'Construtor de telas', icon: LayoutTemplate, liberada: true },
     ].filter(Boolean),
   }), [usuario, construtor]);
   // Só telas liberadas (sem cadeado na sidebar)

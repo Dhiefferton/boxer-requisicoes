@@ -180,7 +180,7 @@ export default function InicioClassico() {
         )}
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-3 sm:gap-4">
           {admin && aba === 'telas' && (
-            <button onClick={() => navigate('/telas')}
+            <button onClick={() => navigate('/construtor')}
               className="h-36 rounded-2xl border-2 border-dashed border-[var(--c-borda-forte,var(--c-borda))] p-4 flex flex-col text-left hover:border-[var(--c-destaque)] transition-colors">
               <span className="w-10 h-10 rounded-xl border border-[var(--c-borda)] flex items-center justify-center"><Plus size={20} className="text-[var(--c-texto)]" /></span>
               <span className="mt-auto text-sm font-semibold text-[var(--c-texto)]">Criar tela</span>

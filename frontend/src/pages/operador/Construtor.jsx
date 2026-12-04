@@ -17,6 +17,9 @@ import { Spinner } from '../../components/ui';
 import { TIPOS_CAMPO, CORES_ETIQUETA } from '../../components/operador/ConfigOrcamento';
 import { MODELOS, MODELO, BLOCOS, CORES_COLUNA, rascunhoDeEtapas, novoUid, novaChave } from '../../utils/modelosTela';
 import { recarregarTelas } from '../../utils/nomesTelas';
+import { useAuth } from '../../context/AuthContext';
+import { veTela } from '../../utils/telas';
+import GerenciarTelas from '../../components/operador/GerenciarTelas';
 
 const ICONES = { Wrench, ShieldCheck, ShoppingCart, Truck, ReceiptText, Package, ClipboardCheck };
 const TIPO = Object.fromEntries(TIPOS_CAMPO.map(t => [t.tipo, t]));
@@ -59,21 +62,30 @@ function revisar(nome, d, nomesExistentes) {
 
 export default function Construtor() {
   const navigate = useNavigate();
+  const { usuario } = useAuth();
   const [status, setStatus] = useState(null);
   const [tela, setTela] = useState({ v: 'lista' }); // lista | comecar | assistente | editor
   useEffect(() => { construtorService.status().then(r => setStatus(r.data)).catch(() => setStatus({ pode: false })); }, []);
 
   if (!status) return <div className="flex justify-center py-16"><Spinner className="text-[var(--c-destaque)]" /></div>;
-  if (!status.pode) return <p className="text-sm text-[var(--c-suave)] py-16 text-center">Página não encontrada.</p>;
+  // Quem tem a tela "Telas (criar e renomear)" vê as telas criadas e os nomes (o que era a antiga "Criar tela")
+  const gerencia = veTela(usuario, 'telas');
+  if (!status.pode && !gerencia) return <p className="text-sm text-[var(--c-suave)] py-16 text-center">Página não encontrada.</p>;
+  if (!status.pode) return (
+    <div className="max-w-5xl mx-auto space-y-5">
+      <h1 className="text-lg font-bold text-[var(--c-texto)] flex items-center gap-2"><LayoutTemplate size={18} /> Construtor de telas</h1>
+      <GerenciarTelas />
+    </div>
+  );
 
   if (tela.v === 'comecar') return <Comecar onVoltar={() => setTela({ v: 'lista' })} onAssistente={() => setTela({ v: 'assistente' })} onCriado={(id) => setTela({ v: 'editor', id })} />;
   if (tela.v === 'assistente') return <Assistente onVoltar={() => setTela({ v: 'comecar' })} onCriado={(id) => setTela({ v: 'editor', id })} />;
   if (tela.v === 'editor') return <Editor id={tela.id} onVoltar={() => setTela({ v: 'lista' })} onAbrirTela={(qid) => navigate(`/quadro/${qid}`)} />;
-  return <Lista status={status} setStatus={setStatus} onNovo={() => setTela({ v: 'comecar' })} onAbrir={(id) => setTela({ v: 'editor', id })} onAbrirTela={(qid) => navigate(`/quadro/${qid}`)} />;
+  return <Lista gerencia={gerencia} status={status} setStatus={setStatus} onNovo={() => setTela({ v: 'comecar' })} onAbrir={(id) => setTela({ v: 'editor', id })} onAbrirTela={(qid) => navigate(`/quadro/${qid}`)} />;
 }
 
 // ── Lista de rascunhos + Ligar para todos ─────────────────────
-function Lista({ status, setStatus, onNovo, onAbrir, onAbrirTela }) {
+function Lista({ gerencia, status, setStatus, onNovo, onAbrir, onAbrirTela }) {
   const [itens, setItens] = useState(null);
   const [erro, setErro] = useState('');
   const [ligando, setLigando] = useState(false);
@@ -144,6 +156,8 @@ function Lista({ status, setStatus, onNovo, onAbrir, onAbrirTela }) {
             ))}
           </div>
         )}
+      {/* Antiga tela "Criar tela": todas as telas criadas (nome, abrir, desativar, cópias) e nomes das telas do sistema */}
+      {gerencia && <GerenciarTelas criarRapido={false} />}
     </div>
   );
 }

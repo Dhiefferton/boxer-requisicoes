@@ -67,8 +67,7 @@ export default function BarraTopo({ onSair, carrinho = null }) {
         </NavLink>
         <nav className="hidden md:flex items-center gap-1">
           {[...links.map(l => ({ ...l, icon: null })),
-            ...(veTela(usuario, 'telas') ? [{ to: '/telas', label: 'Criar tela', icon: Plus, chave: 'criar' }] : []),
-            ...(construtor ? [{ to: '/construtor', label: 'Construtor de telas', icon: LayoutTemplate }] : []),
+            ...(construtor || veTela(usuario, 'telas') ? [{ to: '/construtor', label: 'Construtor de telas', icon: LayoutTemplate }] : []),
           ].map(l => (
             <NavLink key={l.chave || l.to} to={l.to} end={l.chave === 'criar' ? false : undefined}
               className={({ isActive }) => `inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm whitespace-nowrap transition-colors ${isActive && l.chave !== 'criar' ? 'bg-[var(--c-borda)] text-[var(--c-texto)]' : 'text-[var(--c-suave)] hover:text-[var(--c-texto)]'}`}>
