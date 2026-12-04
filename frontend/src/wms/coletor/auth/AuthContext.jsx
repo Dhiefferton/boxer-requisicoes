@@ -1,4 +1,4 @@
-import { createContext, useContext, useCallback, useEffect, useState } from 'react';
+import { createContext, useContext, useCallback, useEffect, useRef, useState } from 'react';
 import { api, definirToken, limparToken } from '../api.js';
 import { PADRAO_PERMISSOES } from './permissoesPadrao.js';
 import { codigoSsoOperacoes, avisarSessaoWms } from '../../sso.js';
@@ -19,47 +19,39 @@ export function AuthProvider({ children }) {
         setColaborador(null);
     }, []);
 
-    // Ao carregar o app: se tem token salvo, confere na hora se ele
-    // ainda e valido (e se o colaborador ainda esta ativo) direto no
-    // backend, em vez de confiar cegamente no que ficou salvo aqui.
+    // Dentro do Boxer Operações (igual ao Frotas): o WMS entra SEMPRE pelo login do Operações.
+    // Não existe tela de login do WMS aqui: sem acesso, aparece o aviso (SemAcessoWms) com o motivo.
+    const [erroAcesso, setErroAcesso] = useState(null);
+    const ultimaTentativa = useRef(0);
+    const entrarPeloOperacoes = useCallback(() => {
+        ultimaTentativa.current = Date.now();
+        setCarregando(true);
+        setErroAcesso(null);
+        return codigoSsoOperacoes()
+            .then((codigo) => api.post('/auth/sso', { codigo }))
+            .then((resposta) => {
+                definirToken(resposta.token);
+                localStorage.setItem(CHAVE_TOKEN, resposta.token);
+                localStorage.setItem(CHAVE_COLABORADOR, JSON.stringify(resposta.colaborador));
+                setColaborador(resposta.colaborador);
+            })
+            .catch((erro) => {
+                limparToken();
+                localStorage.removeItem(CHAVE_TOKEN);
+                localStorage.removeItem(CHAVE_COLABORADOR);
+                setColaborador(null);
+                setErroAcesso(erro?.status === 403 || /colaborador ativo/i.test(erro?.message || '')
+                    ? 'sem_perfil'
+                    : (erro?.message || 'Não consegui abrir o WMS agora.'));
+            })
+            .finally(() => setCarregando(false));
+    }, []);
+
+    // Ao abrir: usa a sessão do WMS guardada (se ainda vale); senão entra pelo login do Operações.
     useEffect(() => {
-        // Login único: veio do Boxer Operações com ?sso=<codigo> no endereço
-        const codigoSso = new URLSearchParams(window.location.search).get('sso');
-        if (codigoSso) {
-            const limpa = new URL(window.location.href);
-            limpa.searchParams.delete('sso');
-            window.history.replaceState(null, '', limpa.pathname + limpa.search + limpa.hash);
-            api.post('/auth/sso', { codigo: codigoSso })
-                .then((resposta) => {
-                    definirToken(resposta.token);
-                    localStorage.setItem(CHAVE_TOKEN, resposta.token);
-                    localStorage.setItem(CHAVE_COLABORADOR, JSON.stringify(resposta.colaborador));
-                    setColaborador(resposta.colaborador);
-                })
-                .catch(() => {
-                    // sem login único: segue com a sessão salva (ou a tela de login)
-                    const salvo = localStorage.getItem(CHAVE_TOKEN);
-                    if (salvo) {
-                        definirToken(salvo);
-                        api.get('/auth/me').then(setColaborador).catch(() => sair());
-                    }
-                })
-                .finally(() => setCarregando(false));
-            return;
-        }
         const tokenSalvo = localStorage.getItem(CHAVE_TOKEN);
         if (!tokenSalvo) {
-            // Dentro do Boxer Operações: entra no WMS com o login do Operações (login único)
-            codigoSsoOperacoes()
-                .then((codigo) => api.post('/auth/sso', { codigo }))
-                .then((resposta) => {
-                    definirToken(resposta.token);
-                    localStorage.setItem(CHAVE_TOKEN, resposta.token);
-                    localStorage.setItem(CHAVE_COLABORADOR, JSON.stringify(resposta.colaborador));
-                    setColaborador(resposta.colaborador);
-                })
-                .catch(() => { /* sem login único: mostra a tela de login do WMS */ })
-                .finally(() => setCarregando(false));
+            entrarPeloOperacoes();
             return;
         }
         definirToken(tokenSalvo);
@@ -67,18 +59,20 @@ export function AuthProvider({ children }) {
             .then((dados) => {
                 setColaborador(dados);
                 localStorage.setItem(CHAVE_COLABORADOR, JSON.stringify(dados));
+                setCarregando(false);
             })
-            .catch(() => sair())
-            .finally(() => setCarregando(false));
-    }, [sair]);
+            .catch(() => entrarPeloOperacoes());
+    }, [entrarPeloOperacoes]);
 
-    // Qualquer chamada da api que voltar 401 (sessao expirada, ou
-    // token de um colaborador que acabou de ser desativado) dispara
-    // esse evento global - aqui a gente escuta e desloga na hora.
+    // Sessão do WMS expirou (401): entra de novo pelo login do Operações, sem tela de login.
     useEffect(() => {
-        window.addEventListener('wms:nao-autorizado', sair);
-        return () => window.removeEventListener('wms:nao-autorizado', sair);
-    }, [sair]);
+        const aoExpirar = () => {
+            if (Date.now() - ultimaTentativa.current < 30000) { sair(); return; }
+            entrarPeloOperacoes();
+        };
+        window.addEventListener('wms:nao-autorizado', aoExpirar);
+        return () => window.removeEventListener('wms:nao-autorizado', aoExpirar);
+    }, [sair, entrarPeloOperacoes]);
 
     async function entrar(email, senha) {
         const resposta = await api.post('/auth/login', { email, senha });
@@ -155,7 +149,7 @@ export function AuthProvider({ children }) {
     useEffect(() => { avisarSessaoWms(); }, [colaborador]);
 
     return (
-        <AuthContext.Provider value={{ colaborador, carregando, entrar, sair, trocarSenha, pode, flag }}>
+        <AuthContext.Provider value={{ colaborador, carregando, erroAcesso, entrarPeloOperacoes, entrar, sair, trocarSenha, pode, flag }}>
             {children}
         </AuthContext.Provider>
     );

@@ -1,7 +1,7 @@
 import { Routes, Route, Navigate } from './rr.jsx';
 import { AuthProvider, useAuth } from './auth/AuthContext.jsx';
 import RotaProtegida from './components/RotaProtegida.jsx';
-import Login from './pages/Login.jsx';
+import SemAcessoWms from '../SemAcessoWms.jsx';
 import TrocarSenha from './pages/TrocarSenha.jsx';
 import Menu from './pages/Menu.jsx';
 import SeparacaoErp from './pages/SeparacaoErp.jsx';
@@ -21,7 +21,7 @@ import TransferenciaDeposito from './pages/TransferenciaDeposito.jsx';
 import EstoqueDevolucao from './pages/EstoqueDevolucao.jsx';
 
 function ConteudoApp() {
-    const { colaborador, carregando } = useAuth();
+    const { colaborador, carregando, erroAcesso, entrarPeloOperacoes } = useAuth();
 
     if (carregando) {
         return (
@@ -31,14 +31,9 @@ function ConteudoApp() {
         );
     }
 
+    // Dentro do Operações não há login do WMS: sem acesso, mostra o aviso
     if (!colaborador) {
-        return <Login />;
-    }
-
-    // Senha definida por um admin (cadastro novo ou reset) - obriga a
-    // troca antes de liberar qualquer outra tela do coletor.
-    if (colaborador.precisaTrocarSenha) {
-        return <TrocarSenha obrigatorio />;
+        return <SemAcessoWms erro={erroAcesso} aoTentar={entrarPeloOperacoes} />;
     }
 
     return (

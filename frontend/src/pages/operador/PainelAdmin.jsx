@@ -99,6 +99,7 @@ function AbaUsuarios() {
   const [criando,       setCriando]       = useState(false);
   const [editando,      setEditando]      = useState(null);
   const [frotasEdit,    setFrotasEdit]    = useState({ carregado: false }); // acesso ao Frotas do usuário em edição
+  const [wmsEdit,       setWmsEdit]       = useState({ carregado: false }); // acesso ao Armazém (WMS) do usuário em edição
   const [busca,         setBusca]         = useState('');
   const [form,          setForm]          = useState({ nome: '', email: '', senha: '', perfil: 'colaborador', departamento_id: '' });
   const [formEdit,      setFormEdit]      = useState({ email: '', email_recuperacao: '', senha: '', perfil: 'colaborador', departamento_id: '', telas: {} });
@@ -168,6 +169,12 @@ function AbaUsuarios() {
         try { await adminService.salvarAcessoFrotas(editando.id, { perfil: fr.perfil, cargo: fr.cargo }); }
         catch (err) { setErroEdit(`Usuário salvo, mas o Frotas não: ${err.response?.data?.erro || err.message}`); carregar(); return; }
       }
+      // Acesso ao Armazém (WMS): grava no WMS só se o perfil mudou
+      const wm = wmsEdit;
+      if (wm?.carregado && wm.configurado && wm.perfil !== wm.perfilOriginal) {
+        try { await adminService.salvarAcessoWms(editando.id, { perfil: wm.perfil }); }
+        catch (err) { setErroEdit(`Usuário salvo, mas o WMS não: ${err.response?.data?.erro || err.message}`); carregar(); return; }
+      }
       setEditando(null);
       carregar();
     } catch (err) {
@@ -197,6 +204,13 @@ function AbaUsuarios() {
       setFrotasEdit({ carregado: true, configurado: !!data?.configurado, email: data?.email || null,
         perfil, perfilOriginal: perfil, cargo: f?.cargo || '', cargoOriginal: f?.cargo || '' });
     }).catch(err => setFrotasEdit({ carregado: true, configurado: false, erro: err.response?.data?.erro || 'Não consegui ler o Frotas.' }));
+    setWmsEdit({ carregado: false });
+    adminService.acessoWms(u.id).then(({ data }) => {
+      const c = data?.colaborador;
+      const perfil = c && c.ativo !== false ? c.perfil : 'nenhum';
+      setWmsEdit({ carregado: true, configurado: !!data?.configurado, erro: data?.erro, email: data?.email || null,
+        perfis: data?.perfis || [], perfil, perfilOriginal: perfil });
+    }).catch(err => setWmsEdit({ carregado: true, configurado: false, erro: err.response?.data?.erro || 'Não consegui ler o WMS.' }));
   }
 
   async function toggleAtivo(usuario) {
@@ -354,6 +368,22 @@ function AbaUsuarios() {
                       </label>
                     </div>
                     <p className="text-[10px] text-[var(--c-suave)]">Conta no Frotas: {frotasEdit.email || '—'}. Entra pelo login do Boxer Operações (sem senha própria).</p>
+                  </>}
+              </div>
+              {/* Acesso ao Armazém (WMS): igual ao Frotas, entra pelo login do Operações */}
+              <div className="rounded-xl border border-[var(--c-borda)] p-3 space-y-2">
+                <p className="text-xs font-semibold text-[var(--c-texto)]">Armazém (WMS)</p>
+                {!wmsEdit.carregado ? <p className="text-[11px] text-[var(--c-suave)]">Lendo o acesso ao WMS…</p>
+                  : !wmsEdit.configurado ? <p className="text-[11px] text-[var(--c-suave)]">{wmsEdit.erro || 'O WMS ainda não está ligado neste servidor.'}</p>
+                  : <>
+                    <label className="text-[11px] text-[var(--c-suave)] space-y-1 block">Perfil no WMS
+                      <select value={wmsEdit.perfil} onChange={e => setWmsEdit(f => ({ ...f, perfil: e.target.value }))} className={inputClass}>
+                        <option value="nenhum">Sem acesso</option>
+                        {(wmsEdit.perfis || []).map(p => <option key={p.chave} value={p.chave}>{p.nome}</option>)}
+                        {wmsEdit.perfil !== 'nenhum' && !(wmsEdit.perfis || []).some(p => p.chave === wmsEdit.perfil) && <option value={wmsEdit.perfil}>{wmsEdit.perfil}</option>}
+                      </select>
+                    </label>
+                    <p className="text-[10px] text-[var(--c-suave)]">Conta no WMS: {wmsEdit.email || '—'}. Entra pelo login do Boxer Operações (sem senha própria). Lembre de liberar a tela "Armazém (WMS)" acima.</p>
                   </>}
               </div>
               {erroEdit && <p className="text-xs text-red-400">{erroEdit}</p>}

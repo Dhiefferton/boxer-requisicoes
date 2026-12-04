@@ -214,6 +214,8 @@ export const adminService = {
   excluirUsuario:   (id)     => api.delete(`/admin/usuarios/${id}`),
   acessoFrotas:     (id)     => api.get(`/admin/usuarios/${id}/frotas`, { timeout: 30000 }),
   salvarAcessoFrotas: (id, d) => api.put(`/admin/usuarios/${id}/frotas`, d, { timeout: 30000 }),
+  acessoWms:        (id)     => api.get(`/admin/usuarios/${id}/wms`, { timeout: 30000 }),
+  salvarAcessoWms:  (id, d) => api.put(`/admin/usuarios/${id}/wms`, d, { timeout: 30000 }),
   departamentos:    ()       => api.get('/admin/departamentos'),
   pedidosSenha:     ()       => api.get('/admin/senha-pedidos'),
   resolverPedidoSenha: (id, descartar = false) => api.post(`/admin/senha-pedidos/${id}/resolver`, { descartar }),

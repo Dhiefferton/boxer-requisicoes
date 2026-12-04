@@ -29,7 +29,7 @@ async function requisitar(caminho, opcoes = {}) {
     // Sessao expirada/invalida: avisa o resto do app (AuthContext
     // escuta esse evento e faz logout) - exceto na propria tentativa
     // de login, onde 401 so significa "e-mail ou senha errados".
-    if (resposta.status === 401 && caminho !== '/auth/login') {
+    if (resposta.status === 401 && caminho !== '/auth/login' && caminho !== '/auth/sso') {
         window.dispatchEvent(new Event('wms:nao-autorizado'));
     }
 

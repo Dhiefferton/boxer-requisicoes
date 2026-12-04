@@ -87,16 +87,6 @@ export default function Menu() {
 
     return (
         <div className="tela">
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <img src={logoBoxer} alt="Boxer" style={{ width: 34, height: 34, flexShrink: 0 }} />
-                <div style={{ minWidth: 0 }}>
-                    <h1 style={{ fontSize: 16, margin: 0, lineHeight: 1.2 }}>Boxer WMS</h1>
-                    <p style={{ fontSize: 10, letterSpacing: '0.04em', textTransform: 'uppercase', color: 'var(--text-muted)', margin: 0 }}>
-                        Gestão de armazém
-                    </p>
-                </div>
-            </div>
-
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
                 <div>
                     <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: 0 }}>Colaborador</p>
@@ -105,28 +95,8 @@ export default function Menu() {
                         {colaborador.perfilNome || ROTULOS_CARGO[colaborador.cargo] || colaborador.cargo}
                     </p>
                 </div>
-                <div style={{ display: 'flex', gap: 4 }}>
-                    <button
-                        onClick={alternarTema}
-                        title={tema === 'claro' ? 'Modo escuro' : 'Modo claro'}
-                        style={{ padding: 8, minHeight: 'auto' }}
-                    >
-                        {tema === 'claro' ? <Moon size={18} /> : <Sun size={18} />}
-                    </button>
-                    <button
-                        onClick={() => setTrocandoSenha(true)}
-                        title="Trocar senha"
-                        style={{ padding: 8, minHeight: 'auto' }}
-                    >
-                        <Lock size={18} />
-                    </button>
-                    <button onClick={sair} title="Sair" style={{ padding: 8, minHeight: 'auto' }}>
-                        <LogOut size={18} />
-                    </button>
-                </div>
             </div>
 
-            {trocandoSenha && <TrocarSenha aoFechar={() => setTrocandoSenha(false)} />}
 
             {opcoesVisiveis.map((op) => (
                 <button

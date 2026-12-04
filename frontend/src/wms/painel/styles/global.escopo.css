@@ -495,3 +495,20 @@ html:not([data-tema="claro"]) :is(.wms-painel, .wms-portal) {
     .wms-painel .wms-embutido-topo { padding: 10px 12px 0; }
     .wms-painel .wms-embutido-conteudo { padding: 0.75rem; }
 }
+
+/* ===== Visual do Boxer Operações (04/12/2026): o WMS usa as cores, fonte e destaque do Operações,
+   igual ao Frotas. Vem por último e com a mesma força do tema escuro, então sempre vale. ===== */
+:is(html[data-tema], html:not([data-tema])) :is(.wms-painel, .wms-coletor, .wms-portal) {
+    --bg-page: var(--c-fundo);
+    --bg-card: var(--c-superficie);
+    --border: var(--c-borda);
+    --text-primary: var(--c-texto);
+    --text-secondary: var(--c-suave);
+    --text-muted: var(--c-suave);
+    --boxer-vibrante: var(--c-destaque);
+    --accent-text: var(--c-destaque);
+    --accent-bg: rgba(79, 110, 247, 0.14);
+    --sidebar-bg: var(--c-superficie);
+    --font-sans: system-ui, -apple-system, sans-serif;
+    --font-display: system-ui, -apple-system, sans-serif;
+}

@@ -214,3 +214,20 @@ html:not([data-tema="claro"]) .wms-coletor {
 /* ===== Dentro do Boxer Operações: o coletor fica centralizado, com a largura de celular ===== */
 .wms-coletor { background: var(--bg-page); color: var(--text-primary); font-family: var(--font-sans); min-height: 100%; }
 .wms-coletor .tela { min-height: calc(100vh - 64px); }
+
+/* ===== Visual do Boxer Operações (04/12/2026): o WMS usa as cores, fonte e destaque do Operações,
+   igual ao Frotas. Vem por último e com a mesma força do tema escuro, então sempre vale. ===== */
+:is(html[data-tema], html:not([data-tema])) :is(.wms-painel, .wms-coletor, .wms-portal) {
+    --bg-page: var(--c-fundo);
+    --bg-card: var(--c-superficie);
+    --border: var(--c-borda);
+    --text-primary: var(--c-texto);
+    --text-secondary: var(--c-suave);
+    --text-muted: var(--c-suave);
+    --boxer-vibrante: var(--c-destaque);
+    --accent-text: var(--c-destaque);
+    --accent-bg: rgba(79, 110, 247, 0.14);
+    --sidebar-bg: var(--c-superficie);
+    --font-sans: system-ui, -apple-system, sans-serif;
+    --font-display: system-ui, -apple-system, sans-serif;
+}

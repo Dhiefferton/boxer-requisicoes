@@ -3,7 +3,7 @@ import { AuthProvider, useAuth } from './auth/AuthContext.jsx';
 import { TituloPaginaProvider } from './contexts/TituloPaginaContext.jsx';
 import LayoutWms from './components/LayoutWms.jsx';
 import RotaProtegida from './components/RotaProtegida.jsx';
-import Login from './pages/Login.jsx';
+import SemAcessoWms from '../SemAcessoWms.jsx';
 import TrocarSenha from './pages/TrocarSenha.jsx';
 import MapaRuas from './pages/MapaRuas.jsx';
 import Pedidos from './pages/Pedidos.jsx';
@@ -30,7 +30,7 @@ import OrdensProducao from './pages/OrdensProducao.jsx';
 import Envios from './pages/Envios.jsx';
 
 function ConteudoApp() {
-    const { colaborador, carregando } = useAuth();
+    const { colaborador, carregando, erroAcesso, entrarPeloOperacoes } = useAuth();
 
     if (carregando) {
         return (
@@ -40,14 +40,9 @@ function ConteudoApp() {
         );
     }
 
+    // Dentro do Operações não há login do WMS: sem acesso, mostra o aviso
     if (!colaborador) {
-        return <Login />;
-    }
-
-    // Senha definida por um admin (cadastro novo ou reset) - obriga a
-    // troca antes de liberar qualquer outra tela do sistema.
-    if (colaborador.precisaTrocarSenha) {
-        return <TrocarSenha obrigatorio />;
+        return <SemAcessoWms erro={erroAcesso} aoTentar={entrarPeloOperacoes} />;
     }
 
     const rotas = (

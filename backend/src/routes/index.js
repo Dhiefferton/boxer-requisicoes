@@ -82,6 +82,7 @@ import { arquivoNotaLojinha, arquivoNotaOrcamento } from '../controllers/notaArq
 import { verEmailsFaturamento } from '../controllers/faturamentoOrcamento.js';
 import { saidasMarketplace, reposicaoMarketplace, relatoriosMarketplace, relatorioMarketplace, gerarRelatorioMarketplace, sincronizarMarketplace } from '../controllers/marketplaceController.js';
 import { verAcessoFrotas, salvarAcessoFrotas } from '../controllers/frotasUsuariosController.js';
+import { verAcessoWms, salvarAcessoWms } from '../controllers/wmsUsuariosController.js';
 
 const router = Router();
 
@@ -148,6 +149,8 @@ router.patch('/admin/usuarios/:id',  autenticar, exigirPerfil('admin'), atualiza
 router.delete('/admin/usuarios/:id', autenticar, exigirPerfil('admin'), excluirUsuario);
 router.get('/admin/usuarios/:id/frotas', autenticar, exigirPerfil('admin'), verAcessoFrotas);
 router.put('/admin/usuarios/:id/frotas', autenticar, exigirPerfil('admin'), salvarAcessoFrotas);
+router.get('/admin/usuarios/:id/wms', autenticar, exigirPerfil('admin'), verAcessoWms);
+router.put('/admin/usuarios/:id/wms', autenticar, exigirPerfil('admin'), salvarAcessoWms);
 
 // ── Admin — Departamentos
 router.get('/admin/departamentos',       autenticar, listarDepartamentos);
