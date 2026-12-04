@@ -26,6 +26,7 @@ export const MODULOS = [
     // 04/12/2026: o WMS abre DENTRO do Operações (rota /wms), igual ao Frotas. "perm" = permissão do WMS
     // (catálogo do wms-api): o menu mostra só o que a pessoa pode usar no WMS (depois de abrir o WMS uma vez).
     // "basico" = aparece enquanto o menu ainda não sabe as permissões do WMS da pessoa.
+    // "secao" = telas do coletor ficam no fim, separadas por uma linha (dash em cima, coletor embaixo).
     chave: 'wms', nome: 'Armazém (WMS)', resumo: 'recebimento, endereços, separação, embarque',
     itens: [
       { chave: 'wms_painel', base: 'wms', caminho: '/', nome: 'Mapa de ruas', desc: 'Visão do armazém', icone: 'painel', perm: 'dash.mapa', basico: true },
@@ -41,14 +42,14 @@ export const MODULOS = [
       { chave: 'wms_lote', base: 'wms', caminho: '/controle-lote', nome: 'Controle de lote', desc: 'Lotes e reconciliação', icone: 'lote', perm: 'dash.controle_lote' },
       { chave: 'wms_historico', base: 'wms', caminho: '/historico', nome: 'Histórico (jornada)', desc: 'Serial e pedido', icone: 'historico', perm: 'dash.historico', basico: true },
       { chave: 'wms_relatorios', base: 'wms', caminho: '/relatorios', nome: 'Relatórios do WMS', desc: 'Relatórios e Excel', icone: 'relatorios', perm: 'dash.relatorios' },
-      { chave: 'wms_separacao', base: 'wms', caminho: '/coletor/separacao-erp', nome: 'Separação', desc: 'Bipagem dos pedidos', icone: 'separacao', perm: 'col.separacao', basico: true },
-      { chave: 'wms_conferencia', base: 'wms', caminho: '/coletor/conferencia-erp', nome: 'Conferência e embarque', desc: 'Conferência dos volumes', icone: 'conferencia', perm: 'col.conferencia', basico: true },
-      { chave: 'wms_coletor', base: 'wms', caminho: '/coletor', nome: 'Coletor', desc: 'Todas as telas do coletor', icone: 'coletor', basico: true },
       { chave: 'wms_colaboradores', base: 'wms', caminho: '/colaboradores', nome: 'Colaboradores do WMS', desc: 'Usuários do WMS', icone: 'usuarios', perm: 'dash.colaboradores' },
       { chave: 'wms_perfis_fiscais', base: 'wms', caminho: '/perfis-fiscais-devolucao', nome: 'Perfis fiscais (Devolução)', desc: 'Devolução', icone: 'configuracoes', perm: 'dash.perfis_fiscais' },
       { chave: 'wms_perfis_separacao', base: 'wms', caminho: '/perfis-separacao', nome: 'Perfis de separação', desc: 'Separação', icone: 'configuracoes', perm: 'dash.perfis_separacao' },
       { chave: 'wms_carga_almox', base: 'wms', caminho: '/carga-almoxarifado', nome: 'Carga do almoxarifado (Zen)', desc: 'Almoxarifado', icone: 'configuracoes', perm: 'dash.carga_almoxarifado' },
       { chave: 'wms_acessos', base: 'wms', caminho: '/acessos', nome: 'Controle de acesso do WMS', desc: 'Perfis e permissões', icone: 'acessos', perm: 'dash.acessos' },
+      { chave: 'wms_separacao', base: 'wms', caminho: '/coletor/separacao-erp', nome: 'Separação', desc: 'Bipagem dos pedidos', secao: 'Coletor', icone: 'separacao', perm: 'col.separacao', basico: true },
+      { chave: 'wms_conferencia', base: 'wms', caminho: '/coletor/conferencia-erp', nome: 'Conferência e embarque', desc: 'Conferência dos volumes', secao: 'Coletor', icone: 'conferencia', perm: 'col.conferencia', basico: true },
+      { chave: 'wms_coletor', base: 'wms', caminho: '/coletor', nome: 'Coletor', desc: 'Todas as telas do coletor', secao: 'Coletor', icone: 'coletor', basico: true },
     ],
   },
   {

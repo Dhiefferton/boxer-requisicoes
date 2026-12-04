@@ -153,7 +153,12 @@ export default function SidebarBoxer({ recolhida, onRecolher, onSair, carrinho }
               return (
                 <div key={g.chave} className="pt-1">
                   <div className="h-px bg-white/[0.06] mx-2 mb-1" />
-                  {g.itens.map(i => <Item key={i.chave} i={i} />)}
+                  {g.itens.map((i, n) => (
+                    <div key={i.chave}>
+                      {n > 0 && i.secao && i.secao !== g.itens[n - 1].secao && <div className="h-px bg-white/[0.12] mx-2 my-1" />}
+                      <Item i={i} />
+                    </div>
+                  ))}
                 </div>
               );
             }
@@ -167,7 +172,18 @@ export default function SidebarBoxer({ recolhida, onRecolher, onSair, carrinho }
                 </div>
                 {aberto && (
                   <div className="ml-[19px] pl-2 border-l border-white/[0.09] space-y-0.5 mb-1">
-                    {g.itens.map(i => <Item key={i.chave} i={i} sub />)}
+                    {g.itens.map((i, n) => (
+                      <div key={i.chave}>
+                        {/* Linha separando partes do grupo (ex.: WMS: telas do dash em cima, coletor embaixo) */}
+                        {n > 0 && i.secao && i.secao !== g.itens[n - 1].secao && (
+                          <div className="pt-1.5 pb-0.5">
+                            <div className="h-px bg-white/[0.12] mx-1" />
+                            <p className="px-2.5 pt-1.5 text-[10.5px] uppercase tracking-wide text-white/40">{i.secao}</p>
+                          </div>
+                        )}
+                        <Item i={i} sub />
+                      </div>
+                    ))}
                   </div>
                 )}
               </div>
