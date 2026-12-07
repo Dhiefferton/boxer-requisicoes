@@ -203,17 +203,34 @@ async function lerEstrutura(pipeId, erros) {
     let d, ultimo;
     // do mais completo ao mais simples ("Algo deu errado" do Pipefy costuma ser consulta pesada demais)
     const no = mRet.has('edges') ? baseTipo((await camposDoTipo(baseTipo(mRet.get('edges').type).name)).get('node').type).name : tipoRet;
+    // campos de credencial (oauth, chaves, cabeçalhos) dão erro de permissão e não precisamos deles
+    const SENSIVEIS = ['oauth2ClientData', 'authenticationKey', 'authenticationType', 'authenticationAddTo', 'hasAuthenticationValue', 'headers'];
     const corpos = mRet.has('edges')
-      ? [corpo, `edges { node { ${await selTudo(no, 1)} } }`, `edges { node { ${await selTudo(no, 0)} } }`]
-      : [corpo, await selTudo(tipoRet, 1), await selTudo(tipoRet, 0)];
+      ? [`edges { node { ${await selTudo(no, 2, SENSIVEIS)} } }`, `edges { node { ${await selTudo(no, 1, SENSIVEIS)} } }`, `edges { node { ${await selTudo(no, 0)} } }`]
+      : [await selTudo(tipoRet, 2, SENSIVEIS), await selTudo(tipoRet, 1, SENSIVEIS), await selTudo(tipoRet, 0)];
+    const temPagina = mRet.has('pageInfo') && nomesArgs.includes('after');
     const tentativasErr = [];
+    let usado = null;
     for (const cp of corpos) {
-      try { d = await pf(`${cab} { ${cp} } }`, vars); ultimo = null; break; } catch (e) { ultimo = e; tentativasErr.push(e.message); }
+      try { d = await pf(`${cab} { ${cp} } }`.replace(/\{ edges/, temPagina ? '{ pageInfo { hasNextPage endCursor } edges' : '{ edges'), vars); usado = cp; ultimo = null; break; }
+      catch (e) { ultimo = e; tentativasErr.push(String(e.message).slice(0, 120)); }
     }
     if (!d) throw new Error(`${ultimo?.message} (args: ${nomesArgs.join(',')}; tentativas: ${tentativasErr.join(' / ')})`);
     const lista = ler(d);
+    // demais páginas
+    if (temPagina) {
+      if (!decl.some(x => x.startsWith('$after'))) { decl.push('$after:String'); uso.push('after:$after'); }
+      const cab2 = `query(${decl.join(',')}){ automations(${uso.join(',')})`;
+      let pg = d?.automations?.pageInfo;
+      for (let i = 0; i < 20 && pg?.hasNextPage; i++) {
+        const d2 = await pf(`${cab2} { pageInfo { hasNextPage endCursor } ${usado} } }`, { ...vars, after: pg.endCursor });
+        lista.push(...ler(d2)); pg = d2?.automations?.pageInfo;
+      }
+    }
+    // com repoId a API já filtra pelo pipe; sem ele, fica só o que cita o pipe
+    const filtrou = nomesArgs.some(n => /repo/i.test(n));
     const toca = (a) => JSON.stringify(a).includes(`"${pipeId}"`);
-    return { args: nomesArgs, todas: lista.length, lista: lista.filter(toca) };
+    return { args: nomesArgs, todas: lista.length, nivel: corpos.indexOf(usado), tentativas_erro: tentativasErr, lista: filtrou ? lista : lista.filter(toca) };
   });
 
   // Databases e pipes ligados pelos campos de conexão
@@ -392,6 +409,15 @@ export async function refazerEstrutura(req, res, next) {
       [c.id, JSON.stringify(est), est.pipe?.name || null, voltarRegistros])).rows[0];
     res.json({ ...resumo(r), erros_estrutura: errosEst });
   } catch (err) { next(err); }
+}
+
+// POST /admin/pipefy-copia/consulta { query, variables } — consulta livre SÓ DE LEITURA (admin), para conferir detalhes da cópia
+export async function consultaLivre(req, res) {
+  try {
+    const q = String(req.body?.query || '');
+    if (!q.trim() || /\bmutation\b/i.test(q)) return res.status(400).json({ erro: 'Só consultas (query).' });
+    res.json({ data: await pf(q, req.body?.variables || {}) });
+  } catch (e) { res.status(502).json({ erro: e.message }); }
 }
 
 // GET /admin/pipefy-copia/:id — andamento; ?completo=1 devolve a estrutura inteira
