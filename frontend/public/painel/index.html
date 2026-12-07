@@ -3656,7 +3656,7 @@ var DEFS = [
     calc:function(D){ return series(D.fat, 'mes', function(a){ return a.filter(function(r){ return /^Devolucao/.test(r.pf); }).length/a.length; }); } }
 ];
 var MD = { sep_vol:700, sep_tmp:300, sep_ac:0.99, conf_vol:700, conf_tmp:180, conf_1h:0.85, erro_n:5, erro_k:5, rec_lead:2, rec_oc:0.10,
-  inv_ac:0.98, inv_acA:0.99, inv_fal:50, ins_val:20000, pp_ret:400, tr_pct:0.025, tr_med:350, co_med:85, co_rev:0.25, cam_eco:20000, cam_pct:0.50,
+  inv_ac:0.98, inv_acA:0.99, inv_fal:50, ins_val:20000, pp_ret:400, tr_pct:0.03, tr_med:350, co_med:85, co_rev:0.25, cam_eco:20000, cam_pct:0.50,
   aud_sav:2000, aud_cob:0.70, fat_n:3000, fat_dev:0.02 };
 DEFS.forEach(function(d){ d.meta = MD[d.id]; });
 GK.DEFS = DEFS;
