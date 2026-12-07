@@ -565,6 +565,16 @@ function CardAbertoLojinha({ p, cfg, colunas, botoes = {}, carregar, onFechar, o
   async function excluir() {
     if (await excluirPedido(p)) { onFechar(); carregar(); }
   }
+  // Fase "Pedidos Cancelados" (07/12/2026): exclui SÓ o pedido no Zen; o card continua aqui
+  const naFaseCancelado = /cancel/i.test(colAtual?.titulo || '');
+  const [excluindoZen, setExcluindoZen] = useState(false);
+  async function excluirSoNoZen() {
+    if (!window.confirm(`Excluir o pedido de venda ${p.zen_venda_numero || p.zen_pedido_id} no Zen?\n\nA ordem de separação${p.zen_ordem_separacao_id ? ` ${p.zen_ordem_separacao_id}` : ''} é desfeita antes. O card continua na Lojinha.\nNão dá para desfazer.`)) return;
+    setExcluindoZen(true); setErro('');
+    try { await lojinhaService.excluirNoZen(p.id); await carregar(); }
+    catch (e) { setErro(e.response?.data?.erro || 'Erro ao excluir no Zen.'); }
+    finally { setExcluindoZen(false); }
+  }
 
   // Mover: a próxima coluna em destaque e as outras (Entrada é automática, via Zen)
   const podeMover = !!p.zen_ordem_separacao_id;
@@ -639,6 +649,16 @@ function CardAbertoLojinha({ p, cfg, colunas, botoes = {}, carregar, onFechar, o
             </div>
             {p.zen_ordem_separacao_id && <InfoLiberacao p={p} itens={Array.isArray(p.itens) ? p.itens : []} />}
             {colAtual?.zen && <p className="text-[11px] text-amber-400">Zen: {colAtual.zen}</p>}
+            {naFaseCancelado && p.zen_pedido_id && (
+              <div className="rounded-lg border border-red-500/40 bg-red-500/10 p-2.5 flex items-center gap-2 flex-wrap">
+                <p className="text-[11px] text-red-300 flex-1 min-w-[160px]">Pedido de venda <b>{p.zen_venda_numero || p.zen_pedido_id}</b> ainda existe no Zen.</p>
+                <button onClick={excluirSoNoZen} disabled={excluindoZen}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-red-600 text-white hover:bg-red-500 disabled:opacity-50">
+                  <Trash2 size={13} /> {excluindoZen ? 'Excluindo no Zen…' : 'Excluir pedido no Zen'}
+                </button>
+              </div>
+            )}
+            {naFaseCancelado && !p.zen_pedido_id && <p className="text-[11px] text-[var(--c-suave)]">Sem pedido no Zen.</p>}
             {erro && <p className="text-xs text-red-400">{erro}</p>}
             {camposAtuais.length
               ? <dl className="flex flex-col gap-4">{camposAtuais.map(c => blocoCampo(c, true))}</dl>

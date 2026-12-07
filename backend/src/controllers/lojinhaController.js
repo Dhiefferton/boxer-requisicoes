@@ -738,6 +738,31 @@ export async function criarPedidoLojinhaFaturada(req, res, next) {
   } catch (err) { next(err); }
 }
 
+// POST /lojinha/pedidos/:id/excluir-zen — botão da fase "Pedidos Cancelados" (07/12/2026, pedido do Dhiefferton):
+// exclui SÓ o pedido de venda no Zen (desfaz a ordem de separação antes) e mantém o card na Lojinha.
+// Só vale para card numa coluna de cancelados (nome com "cancel").
+export async function excluirSoZenLojinha(req, res, next) {
+  try {
+    await garantirEstrutura();
+    const p = (await query(`SELECT * FROM lojinha_boxer_pedidos WHERE id = $1`, [parseInt(req.params.id)])).rows[0];
+    if (!p) return res.status(404).json({ erro: 'Pedido não encontrado.' });
+    const col = (await cfgLojinha.ler()).colunas.find(c => c.chave === p.status);
+    if (!/cancel/i.test(col?.nome || '')) return res.status(400).json({ erro: 'Só dá para excluir no Zen por aqui com o card na fase de pedidos cancelados.' });
+    if (!p.zen_pedido_id) return res.status(400).json({ erro: 'Este card não tem pedido no Zen.' });
+    const zenId = p.zen_pedido_id, ordem = p.zen_ordem_separacao_id;
+    try {
+      const r = await excluirPedidoVendaZen({ zen_pedido_id: zenId });
+      await query(`UPDATE lojinha_boxer_pedidos SET zen_pedido_id = NULL, zen_ordem_separacao_id = NULL, zen_erro = NULL WHERE id = $1`, [p.id]);
+      await registrarMovLoj(p, 'excluido_zen', { de: p.status, para: p.status, usuario: req.usuario,
+        descricao: r.jaNaoExistia ? `Pedido ${zenId} já não existia no Zen` : `Pedido de venda ${zenId} excluído no Zen${ordem ? ` (ordem de separação ${ordem} desfeita)` : ''}; o card continua na Lojinha` });
+      res.json({ ok: true, zen_pedido_id: zenId, ja_nao_existia: !!r.jaNaoExistia });
+    } catch (e) {
+      await query(`UPDATE lojinha_boxer_pedidos SET zen_erro = $2 WHERE id = $1`, [p.id, `Exclusão no Zen: ${e.message}`]);
+      res.status(502).json({ erro: `Não consegui excluir o pedido ${zenId} no Zen: ${e.message}` });
+    }
+  } catch (err) { next(err); }
+}
+
 // DELETE /lojinha/pedidos/:id — exclui o pedido no Zen (desfaz a ordem de
 // separação), os cards do Pipefy e o pedido da Lojinha
 export async function excluirPedidoLojinha(req, res, next) {

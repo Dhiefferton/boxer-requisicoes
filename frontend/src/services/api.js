@@ -168,6 +168,7 @@ export const lojinhaService = {
   excluirFoto: (fotoId)       => api.delete(`/lojinha/fotos/${fotoId}`),
   movimentos:  (params)       => api.get('/lojinha/movimentos', { params, timeout: 30000 }),
   excluir: (id)        => api.delete(`/lojinha/pedidos/${id}`, { timeout: 120000 }),
+  excluirNoZen: (id)   => api.post(`/lojinha/pedidos/${id}/excluir-zen`, {}, { timeout: 120000 }),
 };
 
 // Logística CIF (Enviar) — continuação da Lojinha

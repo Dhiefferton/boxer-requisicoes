@@ -47,7 +47,7 @@ import {
   configPlanilha, marcarPlanilha, exportarPlanilha, marcarAjusteZen,
 } from '../controllers/inventarioController.js';
 import {
-  acessoLojinha, configLojinha, buscarClienteLojinha, buscarProdutoLojinha, listarPedidosLojinha, criarPedidoLojinha, reenviarZenLojinha, reenviarPipefyLojinha, moverPedidoLojinha, editarCamposLojinha, enviarFotoLojinha, verFotoLojinha, excluirFotoLojinha, listarMovimentosLojinha, verConfigLojinha, salvarConfigLojinha, adicionarOpcaoLojinha, excluirPedidoLojinha, buscarPedidoLojaIntegrada,
+  acessoLojinha, configLojinha, buscarClienteLojinha, buscarProdutoLojinha, listarPedidosLojinha, criarPedidoLojinha, reenviarZenLojinha, reenviarPipefyLojinha, moverPedidoLojinha, editarCamposLojinha, enviarFotoLojinha, verFotoLojinha, excluirFotoLojinha, listarMovimentosLojinha, verConfigLojinha, salvarConfigLojinha, adicionarOpcaoLojinha, excluirPedidoLojinha, excluirSoZenLojinha, buscarPedidoLojaIntegrada,
   buscarPedidoZenLojinha, criarPedidoLojinhaFaturada,
 } from '../controllers/lojinhaController.js';
 import { acessoCif, listarPedidosCif, moverPedidoCif, editarCamposCif, renomearCif, verConfigCif, salvarConfigCif, adicionarOpcaoCif, importarEntradaGarantia, verTratativaCif, anexoTratativaCif, excluirPedidoCif, criarOrcamentoPerda } from '../controllers/logisticaCifController.js';
@@ -341,6 +341,7 @@ router.get('/lojinha/quadro-config',        ...loja, verConfigLojinha);
 router.post('/lojinha/quadro-config',       ...loja, exigirPerfil('admin'), salvarConfigLojinha);
 router.post('/lojinha/quadro-config/campos/:id/opcoes', ...loja, adicionarOpcaoLojinha);
 router.delete('/lojinha/pedidos/:id', ...loja, excluirPedidoLojinha);
+router.post('/lojinha/pedidos/:id/excluir-zen', ...loja, excluirSoZenLojinha);
 
 // ── Logística CIF (Enviar) — continuação da Lojinha (pedido Finalizado entra aqui)
 // Telas criadas pelo admin (quadros de cards) e nomes das telas
