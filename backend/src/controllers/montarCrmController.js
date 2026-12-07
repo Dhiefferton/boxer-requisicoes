@@ -50,6 +50,8 @@ export function consertarAcentos(t) {
   });
 }
 
+const listaJson = (v) => { try { const a = JSON.parse(v); return Array.isArray(a) ? a.map(String) : null; } catch { return null; } };
+
 let estrutura = null;
 const garantir = () => (estrutura ||= query(`
   ALTER TABLE bx_pipefy_copias ADD COLUMN IF NOT EXISTS montagem JSONB NOT NULL DEFAULT '{}'::jsonb;
