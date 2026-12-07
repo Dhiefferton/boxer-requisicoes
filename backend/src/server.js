@@ -9,6 +9,7 @@ import { iniciarSyncErp } from './jobs/syncErpEstoque.js';
 import erpRoutes from './routes/erp.js';
 import apiV1 from './routes/apiV1.js';
 import integracoesWms from './routes/integracoesWms.js';
+import integracoesCrm from './routes/integracoesCrm.js';
 import planilhasRoutes from './routes/planilhas.js';
 import { marcarOrigem } from './integrations/usoPipefy.js';
 
@@ -37,6 +38,8 @@ app.use(cors({
 app.use(express.json({ limit: '5mb' })); // anexos do card (PDF etc. até 2,5 MB em base64)
 // Integração Boxer WMS (servidor a servidor, chave de API): separação da Lojinha concluída
 app.use('/api/integracoes/wms', integracoesWms);
+// Integração da Stegia com o CRM (criar/atualizar cards por chave de API) — 07/12/2026
+app.use('/api/integracoes/crm', integracoesCrm);
 app.use(marcarOrigem); // origem das chamadas ao Pipefy (relatório de uso)
 
 app.locals.db = db;

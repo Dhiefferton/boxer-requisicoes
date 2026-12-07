@@ -122,9 +122,10 @@ async function montarTela(copia, est, m) {
   const fases = (est.fases || []).filter(f => !f.isDraft);
   await query(`UPDATE ${TC} SET ativo = FALSE WHERE chave = 'entrada'`);
   for (const [i, f] of fases.entries()) {
-    await query(`INSERT INTO ${TC} (chave, nome, cor, ordem, so_admin, arquivada) VALUES ($1, $2, $3, $4, FALSE, FALSE)
-      ON CONFLICT (chave) DO UPDATE SET nome = EXCLUDED.nome, cor = EXCLUDED.cor, ordem = EXCLUDED.ordem, ativo = TRUE`,
-      [`f${f.id}`, lim(f.name, 80), CORES_FASE[String(f.color || '').toLowerCase()] || '#64748b', (i + 1) * 10]);
+    // fases finais (Venda Efetiva, Perdidos): coluna "arquivada" = mostra os 100 mais recentes (são milhares de cards)
+    await query(`INSERT INTO ${TC} (chave, nome, cor, ordem, so_admin, arquivada) VALUES ($1, $2, $3, $4, FALSE, $5)
+      ON CONFLICT (chave) DO UPDATE SET nome = EXCLUDED.nome, cor = EXCLUDED.cor, ordem = EXCLUDED.ordem, arquivada = EXCLUDED.arquivada, ativo = TRUE`,
+      [`f${f.id}`, lim(f.name, 80), CORES_FASE[String(f.color || '').toLowerCase()] || '#64748b', (i + 1) * 10, !!f.done]);
   }
 
   m.colunas = fases.map(f => `f${f.id}`);
@@ -156,7 +157,7 @@ async function montarTela(copia, est, m) {
           [coluna, tipo === 'registro' && !lista ? 'texto' : tipo, lim(f.label, 120), lim(f.description || f.help, 300) || null, !!f.required,
             opcoes ? JSON.stringify(opcoes) : null, lista, (i + 1) * 10, chaveValor, ativo])).rows[0].id;
       }
-      m.campos[chaveValor] = { id, tipo, pipefy_tipo: f.type, base: lista };
+      m.campos[chaveValor] = { id, tipo, pipefy_tipo: f.type, base: lista, interno: f.internal_id || null };
       if (f.internal_id) internoParaId[String(f.internal_id)] = id;
     }
   }
@@ -200,6 +201,16 @@ async function montarTela(copia, est, m) {
     }
     m.condicoes.push({ nome: c.name, como: parcial ? 'parcial (só a condição principal)' : 'igual' });
   }
+  // Tela do CRM para a integração (Stegia) e automações de card criado: emb_id (automação do Pipefy) e o
+  // aviso de card criado pré-criado e desligado (era o webhook card.create do Pipefy)
+  await query(`INSERT INTO bx_config (chave, valor) VALUES ('crm_quadro_id', $1::jsonb) ON CONFLICT (chave) DO UPDATE SET valor = EXCLUDED.valor`, [JSON.stringify(qid)]);
+  const fm = (est.automacoes?.lista || []).flatMap(a => a.action_params?.field_map || []);
+  const preencher = {};
+  for (const x of fm) if (x?.fieldId && x.value) { const alvo = Object.entries(m.campos).find(([, v]) => v.id && String(v.interno) === String(x.fieldId)); preencher[alvo ? alvo[0] : 'emb_id'] = x.value; }
+  if (!Object.keys(preencher).length) preencher.emb_id = 'emb_fd5c601b31ce46a1';
+  const wh = (est.webhooks || []).find(w => (w.actions || []).includes('card.create'));
+  await query(`INSERT INTO bx_config (chave, valor) VALUES ($1, $2::jsonb) ON CONFLICT (chave) DO NOTHING`,
+    [`quadro_automacoes_${qid}`, JSON.stringify({ preencher_vazio: preencher, webhook: { ativo: false, url: '', era_no_pipefy: wh?.url ? 'boxersoldas-links (RD) - trocar pelo endereço da Stegia' : null } })]);
   cfg.invalidar();
 }
 

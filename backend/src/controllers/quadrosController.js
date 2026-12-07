@@ -16,6 +16,7 @@ import { registrarArquivoBlob, excluirArquivoBlob as excluirBlobDireto, lerEnvio
 import { pedidoOrcamentoCompleto } from './pedidosOrcamentoController.js';
 import { emailsFaturamentoCard } from './faturamentoOrcamento.js';
 import { arquivoNotaZen } from '../integrations/zenPedidoVenda.js';
+import { aposCriarCard } from '../integrations/automacoesQuadro.js';
 
 // Cópias de cards compartilham o arquivo (blob) com o card original: só apaga se ninguém mais usa
 async function excluirArquivoBlob(url) {
@@ -529,11 +530,12 @@ export async function listarCards(req, res, next) {
   } catch (err) { next(err); }
 }
 
-function limparValores(campos, prefixo = /^bx_\d{1,10}$/) {
+// Aceita bx_<id> e as chaves dos campos configurados (ex.: campos trazidos do Pipefy, como os do CRM)
+function limparValores(campos, aceitas = null, prefixo = /^bx_\d{1,10}$/) {
   const out = {};
   if (!campos || typeof campos !== 'object' || Array.isArray(campos)) return out;
   for (const [k, v] of Object.entries(campos)) {
-    if (!prefixo.test(k)) continue;
+    if (!prefixo.test(k) && !(aceitas && aceitas.has(k))) continue;
     const valor = v == null ? '' : String(v).slice(0, 5000);
     out[k] = valor;
   }
@@ -546,7 +548,7 @@ export async function criarCard(req, res, next) {
     const qid = req.quadro.id;
     const c = cfgDe(qid);
     const cfg = await c.ler();
-    const valores = Object.fromEntries(Object.entries(limparValores(req.body?.campos)).filter(([, v]) => v !== ''));
+    const valores = Object.fromEntries(Object.entries(limparValores(req.body?.campos, new Set(cfg.campos.map(f => c.idCampoConfig(f))))).filter(([, v]) => v !== ''));
     const faltando = cfg.campos.filter(f => f.coluna === 'inicio' && f.tipo !== 'anexo' && f.tipo !== 'ns' && exigidoAgora(f, cfg.campos, valores, c.idCampoConfig)
       && !String(valores[c.idCampoConfig(f)] ?? '').replace(/[\[\]"]/g, '').trim());
     if (faltando.length) return res.status(400).json({ erro: `Preencha: ${faltando.map(f => f.rotulo).join(', ')}.` });
@@ -575,6 +577,7 @@ export async function criarCard(req, res, next) {
       card = (await query(`SELECT * FROM bx_quadro_cards WHERE id = $1`, [card.id])).rows[0];
     }
     await movimento(qid, card, 'criado', { para: card.status, usuario: req.usuario, descricao: `Card criado em ${coluna?.nome || card.status}` });
+    card = await aposCriarCard(qid, card, 'tela'); // automações de card criado (ex.: CRM: emb_id e aviso para a Stegia)
     res.status(201).json({ card: { ...card, fotos_locais: [] } });
   } catch (err) { next(err); }
 }
@@ -781,7 +784,7 @@ export async function editarCamposCard(req, res, next) {
     const novo = { ...(p.valores || {}) };
     const alterados = [];
     const nsIds = new Set(cfg.campos.filter(f => f.tipo === 'ns').map(f => cfgDe(qid).idCampoConfig(f)));
-    for (const [k, v] of Object.entries(limparValores(req.body?.campos))) {
+    for (const [k, v] of Object.entries(limparValores(req.body?.campos, new Set(rot.keys())))) {
       if (nsIds.has(k)) continue; // Nº de NS automático: não se edita
       if (v === '') delete novo[k]; else novo[k] = v;
       alterados.push(rot.get(k) || k);
