@@ -2350,7 +2350,7 @@ function sCorreios(ym){
   var p1 = ymPrev(ym, 1), p2 = ymPrev(ym, 2);
   var kp = '<div class="kpis rr-k4">'+kpi('navy', n0(qt), 'Total tickets (OS)', 'postagens no mês')+kpi('teal', brl(vd), 'Valor declarado', 'total declarado')
     + kpi('violet', brl(vl), 'Total postagens', 'custo frete Correios')
-    + kpi('amber', pct(vd ? vl/vd : null, 2), '% tickets / nota', ymCurto(p2).toLowerCase()+': '+pct(pctMes(p2), 2)+'  '+ymCurto(p1).toLowerCase()+': '+pct(pctMes(p1), 2))+'</div>';
+    + kpi('amber', pct(vd ? vl/vd : null, 2), '% tickets / nota', '')+'</div>';
   var m = meta('tr_pct', 0.03);
   var sv = grp(co, function(r){ return r.sv; }, function(r){ return r.qt; }).map(function(x){ var a = co.filter(function(r){ return (r.sv||'N/I')===x[0]; }); return [x[0], x[1], sum(a, function(r){ return r.vl; }), sum(a, function(r){ return r.vd; }), a.filter(function(r){ return !r.vd; }).length]; });
   // Coluna "Sem valor decl." (04/12/2026, pedido do Dhiefferton): tickets sem valor declarado por serviço,
@@ -2358,7 +2358,7 @@ function sCorreios(ym){
   var semCel = function(n){ return n ? '<td class="bad" style="font-weight:700">'+n0(n)+'</td>' : '<td style="color:var(--mute)">—</td>'; };
   var tabela = caixa('Breakdown por serviço — '+ymTxt(ym), '<table class="rr-tb"><tr><th>Serviço</th><th>Qtd.</th><th>Valor frete</th><th>Valor declarado</th><th>Sem valor decl.</th><th>% Frete/Nota</th><th>Status</th></tr>'
     + sv.map(function(x){ var p = x[3] ? x[2]/x[3] : null, ok = p!=null && p<=m; return '<tr><td>'+esc(x[0])+'</td><td>'+n0(x[1])+'</td><td>'+brl(x[2])+'</td><td>'+brl(x[3])+'</td>'+semCel(x[4])+'<td class="'+(ok?'ok':'bad')+'">'+pct(p, 2)+'</td><td class="'+(ok?'ok':'bad')+'">'+(ok ? '✓' : '⚠')+'</td></tr>'; }).join('')
-    + (semVd ? '<tr><td colspan="4" style="text-align:right;font-weight:700">Total sem valor declarado</td>'+semCel(semVd)+'<td colspan="2"></td></tr>' : '')+'</table>');
+    + '</table>');
   // Total postagens mês a mês (07/12/2026, pedido do Dhiefferton): mesmo modelo dos gráficos de Conta frete e
   // Caminhão — jan–dez do ano do mês escolhido. Barra = postagens em R$ mil, em cima = % tickets/nota (verde até a meta).
   var anoP = ym.slice(0,4), mesesP = [];
