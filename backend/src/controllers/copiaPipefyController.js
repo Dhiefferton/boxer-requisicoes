@@ -199,7 +199,18 @@ async function lerEstrutura(pipeId, erros) {
       corpo = await selTudo(tipoRet, 2);
       ler = (d) => (Array.isArray(d?.automations) ? d.automations : [d?.automations].filter(Boolean));
     }
-    const d = await pf(`query${decl.length ? `(${decl.join(',')})` : ''}{ automations${uso.length ? `(${uso.join(',')})` : ''} { ${corpo} } }`, vars);
+    const cab = `query${decl.length ? `(${decl.join(',')})` : ''}{ automations${uso.length ? `(${uso.join(',')})` : ''}`;
+    let d, ultimo;
+    // do mais completo ao mais simples ("Algo deu errado" do Pipefy costuma ser consulta pesada demais)
+    const no = mRet.has('edges') ? baseTipo((await camposDoTipo(baseTipo(mRet.get('edges').type).name)).get('node').type).name : tipoRet;
+    const corpos = mRet.has('edges')
+      ? [corpo, `edges { node { ${await selTudo(no, 1)} } }`, `edges { node { ${await selTudo(no, 0)} } }`]
+      : [corpo, await selTudo(tipoRet, 1), await selTudo(tipoRet, 0)];
+    const tentativasErr = [];
+    for (const cp of corpos) {
+      try { d = await pf(`${cab} { ${cp} } }`, vars); ultimo = null; break; } catch (e) { ultimo = e; tentativasErr.push(e.message); }
+    }
+    if (!d) throw new Error(`${ultimo?.message} (args: ${nomesArgs.join(',')}; tentativas: ${tentativasErr.join(' / ')})`);
     const lista = ler(d);
     const toca = (a) => JSON.stringify(a).includes(`"${pipeId}"`);
     return { args: nomesArgs, todas: lista.length, lista: lista.filter(toca) };
@@ -210,8 +221,14 @@ async function lerEstrutura(pipeId, erros) {
   const repos = new Map();
   for (const c of todosCampos) if (c.connectedRepo?.id) repos.set(String(c.connectedRepo.id), c.connectedRepo);
   est.repos_conectados = [...repos.values()];
+  for (const rel of est.relacoes?.childrenRelations || []) {
+    if (/Table/.test(rel.child?.__typename || '') && rel.child?.id && !repos.has(String(rel.child.id))) {
+      repos.set(String(rel.child.id), { id: rel.child.id, name: rel.child.name, __typename: rel.child.__typename, via: 'relacao' });
+    }
+  }
+  est.repos_conectados = [...repos.values()];
   est.tabelas = [];
-  for (const r of est.repos_conectados.filter(x => x.__typename === 'Table')) {
+  for (const r of est.repos_conectados.filter(x => /Table/.test(x.__typename || ''))) {
     await tentar(`tabela_${r.id}`, async () => {
       const d = await pf(`query($id:ID!){ table(id:$id){ id name description table_records_count title_field { id label } table_fields { id label type description required options } } }`, { id: r.id });
       if (d?.table) est.tabelas.push(d.table);
@@ -368,8 +385,11 @@ export async function refazerEstrutura(req, res, next) {
     if (!c) return res.status(404).json({ erro: 'Cópia não encontrada.' });
     const errosEst = [];
     const est = await lerEstrutura(c.pipe_id, errosEst);
-    const r = (await query(`UPDATE bx_pipefy_copias SET estrutura = $2::jsonb, pipe_nome = COALESCE($3, pipe_nome), atualizado_em = NOW() WHERE id = $1 RETURNING *`,
-      [c.id, JSON.stringify(est), est.pipe?.name || null])).rows[0];
+    const voltarRegistros = c.etapa === 'concluida' && (est.tabelas || []).length > 0;
+    const r = (await query(`UPDATE bx_pipefy_copias SET estrutura = $2::jsonb, pipe_nome = COALESCE($3, pipe_nome), atualizado_em = NOW(),
+        etapa = CASE WHEN $4 THEN 'registros' ELSE etapa END, cursor = CASE WHEN $4 THEN '{"tabela":0}'::jsonb ELSE cursor END,
+        concluido_em = CASE WHEN $4 THEN NULL ELSE concluido_em END WHERE id = $1 RETURNING *`,
+      [c.id, JSON.stringify(est), est.pipe?.name || null, voltarRegistros])).rows[0];
     res.json({ ...resumo(r), erros_estrutura: errosEst });
   } catch (err) { next(err); }
 }
