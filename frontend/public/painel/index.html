@@ -2190,7 +2190,7 @@ function meta(id, padrao){ try { var G = APP.G, d = G && G.def && G.def(id); var
 function meses(){
   var s = {};
   ['sep','inv','ins','pp','rc','cam'].forEach(function(k){ (APP.DS[k]||[]).forEach(function(r){ if (r.mes) s[r.mes] = 1; }); });
-  ['tr','co'].forEach(function(k){ (APP.DS[k]||[]).forEach(function(r){ if (r.ym) s[r.ym] = 1; }); });
+  ['tr','co','fa','fq'].forEach(function(k){ (APP.DS[k]||[]).forEach(function(r){ if (r.ym) s[r.ym] = 1; }); });
   return Object.keys(s).sort().reverse();
 }
 
@@ -2339,6 +2339,27 @@ function sCorreios(ym){
   var badge = semVd ? '<div class="rr-badge">'+n0(semVd)+' ticket'+(semVd===1?'':'s')+' sem valor declarado</div>' : '';
   return slide(cabecalho('Logística · Correios', 'Indicadores Correios', ym, badge)+kp+'<div class="rr-g2c">'+tabela+graf+'</div>'+totais);
 }
+// Auditoria de fretes (07/12/2026, pedido do Dhiefferton): CT-e com erro, saving do mês, transportadoras e motivos.
+// Base: planilha de auditoria (Sistema → Importar planilhas), mesmos dados da página Auditoria de fretes.
+function sAuditoria(ym){
+  var fa = noMes('fa', ym, 'ym'), fq = noMes('fq', ym, 'ym');
+  var qt = function(r){ return r.qtd || 1; };
+  var nErr = sum(fa, qt), ind = sum(fa, function(r){ return r.ind; }), cor = sum(fa, function(r){ return r.cor; }), sav = sum(fa, function(r){ return r.sav; });
+  var aud = sum(fq, function(r){ return r.aud; }), tot = sum(fq, function(r){ return r.tot; });
+  var kp = '<div class="kpis rr-k4">'
+    + kpi('red', n0(nErr), 'CT-e com erro', tot ? n0(aud)+' auditados de '+n0(tot)+' no mês' : 'cobranças indevidas encontradas')
+    + kpi('amber', brl(ind), 'Cobrado indevidamente', 'valor cobrado nos CT-e com erro')
+    + kpi('navy', brl(cor), 'Cobrança correta', 'valor que deveria ser cobrado')
+    + kpi('green', brl(sav), 'Saving do mês', ind ? pct(sav/ind)+' do cobrado' : 'economia recuperada')
+    + '</div>';
+  var porTp = grp(fa, function(r){ return r.tp; }, qt).map(function(x){ return [x[0], x[1], sum(fa.filter(function(r){ return (r.tp||'N/I')===x[0]; }), function(r){ return r.sav; })]; });
+  var tpTab = '<table class="rr-tb"><tr><th>Transportadora</th><th>CT-e com erro</th><th>Saving</th></tr>'
+    + porTp.map(function(x){ return '<tr><td>'+esc(x[0])+'</td><td>'+n0(x[1])+'</td><td class="ok">'+brl(x[2])+'</td></tr>'; }).join('')
+    + (porTp.length ? '' : '<tr><td colspan="3" style="color:var(--mute);font-style:italic">Sem cobranças indevidas registradas em '+esc(ymTxt(ym))+' (importe a planilha de auditoria ou escolha outro mês).</td></tr>')+'</table>';
+  var mot = grp(fa, function(r){ return r.mot; }, qt).slice(0, 8);
+  return slide(cabecalho('Logística', 'Auditoria de fretes  ·  CT-e', ym)+kp
+    + '<div class="rr-g2">'+caixa('Quais transportadoras', tpTab)+caixa('Quais motivos — CT-e com erro', mot.length ? barras(mot, n0, '#d97706') : '<div class="rr-nota">Sem motivos registrados no mês.</div>')+'</div>');
+}
 function sFim(){
   return '<section class="rr-slide rr-capa rr-fim"><div class="rr-capa-in"><h1>A GENTE<br>JOGA JUNTO!</h1><p>UM TIME. UM JOGO. UM OBJETIVO.</p></div>'
     + '<div class="rr-foot"><span>www.boxersoldas.com.br</span><span>2026 · A GENTE JOGA JUNTO</span></div></section>';
@@ -2373,6 +2394,7 @@ var MODELOS = [
   { id:'ins', area:'Almoxarifado', nome:"Insumos & EPI's · Importações", desc:'Entrada, saída e importações no mesmo slide', fn:parte(sInsumos) },
   { id:'log', area:'Logística', nome:'Caminhão Truck & Conta Frete Transportadoras', desc:'Caminhão e conta frete no mesmo slide', fn:parte(sLogistica) },
   { id:'cor', area:'Logística', nome:'Correios', desc:'KPIs + breakdown por serviço + histórico 3 meses', fn:parte(sCorreios) },
+  { id:'aud', area:'Logística', nome:'Auditoria de Fretes', desc:'CT-e com erro, saving do mês, transportadoras e motivos', fn:parte(sAuditoria) },
   // separados (um assunto por slide)
   { id:'sep-ped', area:'Almoxarifado', sep:true, nome:'Separação de Pedidos', desc:'Qtd. pedidos, tempo, acuracidade e erros', fn:parte(sSeparacao, 'ped') },
   { id:'sep-inv', area:'Almoxarifado', sep:true, nome:'Inventário', desc:'Contagem do mês, acerto por curva e o ano mês a mês', fn:parte(sSeparacao, 'inv') },
@@ -2384,11 +2406,15 @@ var MODELOS = [
   { id:'log-frete', area:'Logística', sep:true, nome:'Conta Frete Transportadoras', desc:'% frete/nota, ranking e mês a mês', fn:parte(sLogistica, 'frete') }
 ];
 var AREAS = ['Almoxarifado','Logística'], COR_AREA = { 'Almoxarifado':'#0e7490', 'Logística':'#1e3a8a' };
-var PADRAO = ['sep','ins','log','cor'], ORDEM = ['sep','sep-ped','sep-inv','ins','ins-ent','ins-sai','ins-imp','ins-pp','log','log-cam','log-frete','cor'], CHAVE = 'rr_slides';
+var PADRAO = ['sep','ins','log','cor','aud'], ORDEM = ['sep','sep-ped','sep-inv','ins','ins-ent','ins-sai','ins-imp','ins-pp','log','log-cam','log-frete','cor','aud'], CHAVE = 'rr_slides', NOVOS = ['aud'];
 function modelo(id){ for (var i=0;i<MODELOS.length;i++) if (MODELOS[i].id===id) return MODELOS[i]; return null; }
 function escolhidos(){
   if (!st.sel){ var v = null; try { v = JSON.parse(localStorage.getItem(CHAVE)); } catch(e){}
-    st.sel = Array.isArray(v) ? v.filter(function(id){ return modelo(id); }) : PADRAO.slice(); }
+    st.sel = Array.isArray(v) ? v.filter(function(id){ return modelo(id); }) : PADRAO.slice();
+    // slide novo do padrão entra sozinho uma vez na seleção já salva (depois a pessoa decide)
+    var vistos = null; try { vistos = JSON.parse(localStorage.getItem(CHAVE+'_vistos')); } catch(e){}
+    if (Array.isArray(v)){ NOVOS.forEach(function(id){ if ((vistos||[]).indexOf(id)<0 && st.sel.indexOf(id)<0) st.sel.push(id); }); }
+    try { localStorage.setItem(CHAVE+'_vistos', JSON.stringify(NOVOS)); } catch(e){} }
   return st.sel;
 }
 function salvarSel(){ try { localStorage.setItem(CHAVE, JSON.stringify(st.sel)); } catch(e){} }
