@@ -67,8 +67,10 @@ function AbaCotacoes() {
   const [loading,   setLoading]   = useState(true);
   const [expandido, setExpandido] = useState(null);
 
-  async function carregar() {
-    setLoading(true);
+  // silencioso (07/12/2026): depois de aprovar / cotar / cancelar, atualiza a lista sem
+  // trocar a tela pelo carregando - a tela fica parada onde está (scroll e card aberto).
+  async function carregar(silencioso = false) {
+    if (!silencioso) setLoading(true);
     try {
       const { data } = await comprasService.listarProcessos();
       // esconde cards onde todos os itens já foram cancelados
@@ -87,7 +89,7 @@ function AbaCotacoes() {
   return (
     <div className="space-y-6">
       <div className="flex justify-end">
-        <button onClick={carregar} className="p-2 rounded-xl text-[var(--c-suave)] hover:bg-[var(--c-borda)] transition-colors">
+        <button onClick={() => carregar()} className="p-2 rounded-xl text-[var(--c-suave)] hover:bg-[var(--c-borda)] transition-colors">
           <RefreshCw size={15} />
         </button>
       </div>
@@ -98,7 +100,7 @@ function AbaCotacoes() {
             {cards.map(p => (
               <CardProcesso key={p.id} processo={p} expandido={expandido === p.id}
                 onToggle={() => setExpandido(expandido === p.id ? null : p.id)}
-                onAtualizar={carregar} />
+                onAtualizar={() => carregar(true)} />
             ))}
           </GrupoCategoria>
         ))}
@@ -110,7 +112,7 @@ function AbaCotacoes() {
             {cards.map(p => (
               <CardProcesso key={p.id} processo={p} expandido={expandido === p.id}
                 onToggle={() => setExpandido(expandido === p.id ? null : p.id)}
-                onAtualizar={carregar} />
+                onAtualizar={() => carregar(true)} />
             ))}
           </GrupoCategoria>
         ))}
@@ -234,8 +236,8 @@ function DetalheItem({ processoId, item, onAtualizar }) {
   const [novaQtd,      setNovaQtd]      = useState('');
   const [salvandoQtd,  setSalvandoQtd]  = useState(false);
 
-  async function carregar() {
-    setLoading(true);
+  async function carregar(silencioso = false) {
+    if (!silencioso) setLoading(true);
     try {
       const [{ data: detalhe }, { data: forns }] = await Promise.all([
         comprasService.detalharItem(processoId, item.id),
@@ -262,7 +264,7 @@ function DetalheItem({ processoId, item, onAtualizar }) {
         observacoes:    form.observacoes || null,
       });
       setForm({ fornecedor_id: '', preco_unitario: '', prazo_dias: '', observacoes: '' });
-      await carregar();
+      await carregar(true);
       onAtualizar();
     } catch (err) {
       setErro(err.response?.data?.erro || 'Erro ao adicionar cotação.');
@@ -273,7 +275,7 @@ function DetalheItem({ processoId, item, onAtualizar }) {
     if (!confirm('Confirma a aprovação deste item com este fornecedor?')) return;
     try {
       await comprasService.aprovarItem(processoId, item.id, cotacaoId);
-      await carregar();
+      await carregar(true);
       onAtualizar();
     } catch (err) {
       alert(err.response?.data?.erro || 'Erro ao aprovar.');
@@ -302,7 +304,7 @@ function DetalheItem({ processoId, item, onAtualizar }) {
     try {
       await comprasService.editarQuantidade(processoId, item.id, valor);
       setEditandoQtd(false);
-      await carregar();
+      await carregar(true);
       onAtualizar();
     } catch (err) {
       alert(err.response?.data?.erro || 'Erro ao atualizar quantidade.');
