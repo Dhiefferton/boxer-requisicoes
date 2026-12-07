@@ -31,23 +31,24 @@ const MULTI = ['checklist_vertical', 'checklist_horizontal', 'label_select'];
 const SEMPRE_OCULTOS_REGEX = /^\[ocultar\]|legados/i;
 
 const lim = (v, n) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
-// Comentários migrados do RD chegaram ao Pipefy com acento quebrado ("nÃ£o", "ðŸ¤–"): desfaz a dupla codificação
+// Comentários migrados do RD chegaram ao Pipefy com acento quebrado ("nÃ£o", "ðŸ¤–") — às vezes misturado
+// com texto certo no mesmo comentário. Conserta trecho a trecho: cada sequência que parece UTF-8 lido como
+// Latin-1/Windows-1252 é decodificada; se não virar um caractere válido, fica como estava.
+const W1252 = { 0x20AC: 0x80, 0x201A: 0x82, 0x0192: 0x83, 0x201E: 0x84, 0x2026: 0x85, 0x2020: 0x86, 0x2021: 0x87, 0x02C6: 0x88,
+  0x2030: 0x89, 0x0160: 0x8A, 0x2039: 0x8B, 0x0152: 0x8C, 0x017D: 0x8E, 0x2018: 0x91, 0x2019: 0x92, 0x201C: 0x93, 0x201D: 0x94,
+  0x2022: 0x95, 0x2013: 0x96, 0x2014: 0x97, 0x02DC: 0x98, 0x2122: 0x99, 0x0161: 0x9A, 0x203A: 0x9B, 0x0153: 0x9C, 0x017E: 0x9E, 0x0178: 0x9F };
+const CONT = '[\\u0080-\\u00BF\\u20AC\\u201A\\u0192\\u201E\\u2026\\u2020\\u2021\\u02C6\\u2030\\u0160\\u2039\\u0152\\u017D\\u2018\\u2019\\u201C\\u201D\\u2022\\u2013\\u2014\\u02DC\\u2122\\u0161\\u203A\\u0153\\u017E\\u0178]';
+const RE_MOJIBAKE = new RegExp(`[\\u00C2-\\u00DF]${CONT}|[\\u00E0-\\u00EF]${CONT}{2}|[\\u00F0-\\u00F4]${CONT}{3}`, 'g');
 export function consertarAcentos(t) {
   const s = String(t ?? '');
-  if (!/Ã[\u0080-\u00BF]|Â[\u0080-\u00BF]|ð\u0178|â\u20AC/.test(s)) return s;
-  try {
+  return s.replace(RE_MOJIBAKE, (seq) => {
     const bytes = [];
-    for (const ch of s) {
-      const c = ch.codePointAt(0);
-      if (c < 256) bytes.push(c);
-      else { const w1252 = { 0x20AC: 0x80, 0x201A: 0x82, 0x0192: 0x83, 0x201E: 0x84, 0x2026: 0x85, 0x2020: 0x86, 0x2021: 0x87, 0x02C6: 0x88, 0x2030: 0x89, 0x0160: 0x8A, 0x2039: 0x8B, 0x0152: 0x8C, 0x017D: 0x8E, 0x2018: 0x91, 0x2019: 0x92, 0x201C: 0x93, 0x201D: 0x94, 0x2022: 0x95, 0x2013: 0x96, 0x2014: 0x97, 0x02DC: 0x98, 0x2122: 0x99, 0x0161: 0x9A, 0x203A: 0x9B, 0x0153: 0x9C, 0x017E: 0x9E, 0x0178: 0x9F }[c];
-        if (w1252 === undefined) return s; bytes.push(w1252); }
-    }
+    for (const ch of seq) { const c = ch.codePointAt(0); bytes.push(c < 256 ? c : W1252[c]); }
+    if (bytes.some(x => x === undefined)) return seq;
     const out = Buffer.from(bytes).toString('utf8');
-    return out.includes('\uFFFD') ? s : out;
-  } catch { return s; }
+    return out.includes('�') || [...out].length !== 1 ? seq : out;
+  });
 }
-const listaJson = (v) => { try { const a = JSON.parse(v); return Array.isArray(a) ? a.map(String) : null; } catch { return null; } };
 
 let estrutura = null;
 const garantir = () => (estrutura ||= query(`
