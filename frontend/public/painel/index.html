@@ -2212,9 +2212,10 @@ function cabecalho(area, linha, ym, extra){
 function slide(conteudo, cls){ return '<section class="rr-slide '+(cls||'')+'"><div class="rr-body">'+conteudo+'</div><div class="rr-foot"><span>www.boxersoldas.com.br</span><span>2026 · A GENTE JOGA JUNTO</span></div></section>'; }
 
 // ---------- slides ----------
-function sCapa(ym){
+function sCapa(ym, areas){
+  areas = areas && areas.length ? areas : ['Almoxarifado','Logística'];
   return '<section class="rr-slide rr-capa"><div class="rr-capa-in"><div class="rr-tag">Reunião de resultados</div><h1>'+esc(ymTxt(ym))+'</h1>'
-    +'<p>Resultados e Indicadores de Performance Operacional</p><ul><li>Almoxarifado</li><li>Logística</li></ul></div>'
+    +'<p>Resultados e Indicadores de Performance Operacional</p><ul>'+areas.map(function(a){ return '<li>'+esc(a)+'</li>'; }).join('')+'</ul></div>'
     +'<div class="rr-foot"><span>www.boxersoldas.com.br</span><span>2026 · A GENTE JOGA JUNTO</span></div></section>';
 }
 function sSeparacao(ym){
@@ -2354,6 +2355,66 @@ document.addEventListener('keydown', function(e){
 });
 document.addEventListener('fullscreenchange', function(){ if (!document.fullscreenElement && st.pres){ var r = document.querySelector('.rr-root'); if (r) apresentar(r, false); } });
 
+// ---------- montar apresentação (escolher e ordenar slides) ----------
+var MODELOS = [
+  { id:'sep', area:'Almoxarifado', nome:'Separação de Pedidos', desc:'KPIs + Pedidos por área + Inventário', fn:sSeparacao },
+  { id:'ins', area:'Almoxarifado', nome:"Insumos & EPI's · Partes e Peças · Importações", desc:'Entradas, saídas e importações + top colaboradores', fn:sInsumos },
+  { id:'log', area:'Logística', nome:'Caminhão Truck & Conta Frete Transportadoras', desc:'Custos, meta de frete e ranking de transportadoras', fn:sLogistica },
+  { id:'cor', area:'Logística', nome:'Correios', desc:'KPIs + breakdown por serviço + histórico 3 meses', fn:sCorreios }
+];
+var AREAS = ['Almoxarifado','Logística'], COR_AREA = { 'Almoxarifado':'#0e7490', 'Logística':'#1e3a8a' };
+var PADRAO = MODELOS.map(function(m){ return m.id; }), CHAVE = 'rr_slides';
+function modelo(id){ for (var i=0;i<MODELOS.length;i++) if (MODELOS[i].id===id) return MODELOS[i]; return null; }
+function escolhidos(){
+  if (!st.sel){ var v = null; try { v = JSON.parse(localStorage.getItem(CHAVE)); } catch(e){}
+    st.sel = Array.isArray(v) ? v.filter(function(id){ return modelo(id); }) : PADRAO.slice(); }
+  return st.sel;
+}
+function salvarSel(){ try { localStorage.setItem(CHAVE, JSON.stringify(st.sel)); } catch(e){} }
+function montador(){
+  var sel = escolhidos();
+  var esquerda = AREAS.map(function(a){
+    var ms = MODELOS.filter(function(m){ return m.area===a; }), n = ms.filter(function(m){ return sel.indexOf(m.id)>=0; }).length;
+    return '<div class="rr-mg" style="--c:'+COR_AREA[a]+'"><div class="rr-mg-h"><span><i></i>'+esc(a)+'</span><small>'+n+'/'+ms.length+'</small></div>'
+      + ms.map(function(m){ var on = sel.indexOf(m.id)>=0;
+          return '<label class="rr-mi'+(on?' on':'')+'"><div><b>'+esc(m.nome)+'</b><span>'+esc(m.desc)+'</span></div>'
+            + '<input type="checkbox" class="rr-tg" data-id="'+m.id+'"'+(on?' checked':'')+'><em></em></label>'; }).join('') + '</div>';
+  }).join('');
+  var direita = sel.length ? sel.map(function(id, i){ var m = modelo(id);
+      return '<li draggable="true" data-i="'+i+'" style="--c:'+COR_AREA[m.area]+'"><span class="rr-dr" title="Arraste para reordenar">⠿</span><b class="rr-n">'+(i+1)+'</b>'
+        + '<div><b>'+esc(m.nome)+'</b><span>'+esc(m.area)+'</span></div>'
+        + '<button class="rr-up" data-i="'+i+'" title="Subir">▲</button><button class="rr-dn" data-i="'+i+'" title="Descer">▼</button><button class="rr-x" data-id="'+id+'" title="Tirar da apresentação">×</button></li>'; }).join('')
+    : '<li class="rr-vazio">Nenhum slide escolhido — marque à esquerda.</li>';
+  return '<details class="rr-mont noprint"'+(st.montFechado?'':' open')+'><summary>Montar apresentação <small>'+sel.length+' slide'+(sel.length===1?'':'s')+' de dados · '+(sel.length+2)+' no total (com capa e encerramento)</small></summary>'
+    + '<div class="rr-mbar"><button class="btn rr-pad">↺ Selecionar padrão sugerido</button><button class="btn rr-all">Marcar tudo</button><button class="btn rr-none">Limpar tudo</button></div>'
+    + '<div class="rr-mcols"><div><div class="rr-mt">Modelos de slide</div>'+esquerda+'</div>'
+    + '<div><div class="rr-mt">Ordem da apresentação <small>arraste para reorganizar</small></div><ol class="rr-ord">'+direita+'</ol></div></div></details>';
+}
+function ligarMontador(wrap, root){
+  function refaz(){ salvarSel(); var y = window.scrollY; APP.reuniao(root); window.scrollTo(0, y); }
+  var det = wrap.querySelector('.rr-mont'); det.addEventListener('toggle', function(){ st.montFechado = !det.open; });
+  wrap.querySelectorAll('.rr-tg').forEach(function(c){ c.onchange = function(){ var id = c.getAttribute('data-id'), i = st.sel.indexOf(id);
+    if (c.checked && i<0){ // entra na posição da ordem padrão
+      var pos = PADRAO.indexOf(id), at = 0; for (var k=0;k<st.sel.length;k++) if (PADRAO.indexOf(st.sel[k])<pos) at = k+1; st.sel.splice(at, 0, id); }
+    else if (!c.checked && i>=0) st.sel.splice(i, 1);
+    refaz(); }; });
+  wrap.querySelector('.rr-pad').onclick = function(){ st.sel = PADRAO.slice(); refaz(); };
+  wrap.querySelector('.rr-all').onclick = function(){ MODELOS.forEach(function(m){ if (st.sel.indexOf(m.id)<0) st.sel.push(m.id); }); refaz(); };
+  wrap.querySelector('.rr-none').onclick = function(){ st.sel = []; refaz(); };
+  wrap.querySelectorAll('.rr-x').forEach(function(b){ b.onclick = function(){ st.sel.splice(st.sel.indexOf(b.getAttribute('data-id')), 1); refaz(); }; });
+  function mover(de, para){ if (para<0 || para>=st.sel.length || de===para) return; var x = st.sel.splice(de, 1)[0]; st.sel.splice(para, 0, x); refaz(); }
+  wrap.querySelectorAll('.rr-up').forEach(function(b){ b.onclick = function(){ var i = +b.getAttribute('data-i'); mover(i, i-1); }; });
+  wrap.querySelectorAll('.rr-dn').forEach(function(b){ b.onclick = function(){ var i = +b.getAttribute('data-i'); mover(i, i+1); }; });
+  var de = null;
+  wrap.querySelectorAll('.rr-ord li[draggable]').forEach(function(li){
+    li.addEventListener('dragstart', function(e){ de = +li.getAttribute('data-i'); li.classList.add('arr'); try { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(de)); } catch(x){} });
+    li.addEventListener('dragend', function(){ li.classList.remove('arr'); });
+    li.addEventListener('dragover', function(e){ e.preventDefault(); li.classList.add('alvo'); });
+    li.addEventListener('dragleave', function(){ li.classList.remove('alvo'); });
+    li.addEventListener('drop', function(e){ e.preventDefault(); li.classList.remove('alvo'); if (de!=null) mover(de, +li.getAttribute('data-i')); de = null; });
+  });
+}
+
 APP.reuniao = function(root){
   var ms = meses();
   if (!st.ym || ms.indexOf(st.ym)<0) st.ym = ms[0] || null;
@@ -2361,11 +2422,15 @@ APP.reuniao = function(root){
   var wrap = h('div', { class:'rr-root' });
   if (!st.ym){ wrap.innerHTML = '<div class="note">Ainda não há dados. Abra Sistema → Importar planilhas.</div>'; root.appendChild(wrap); return; }
   var sel = '<select class="rr-sel">'+ms.map(function(y){ return '<option value="'+y+'"'+(y===st.ym?' selected':'')+'>'+ymTxt(y)+'</option>'; }).join('')+'</select>';
+  var lista = escolhidos().map(modelo), areas = [];
+  lista.forEach(function(m){ if (areas.indexOf(m.area)<0) areas.push(m.area); });
   wrap.innerHTML = '<div class="rr-bar0 noprint"><div><h2>Reunião de resultados</h2><p>Almoxarifado e Logística — mesmo formato da apresentação para a diretoria.</p></div>'
     + '<label>Mês '+sel+'</label><button class="btn primary rr-go">▶ Apresentar</button></div>'
-    + sCapa(st.ym)+sSeparacao(st.ym)+sInsumos(st.ym)+sLogistica(st.ym)+sCorreios(st.ym)+sFim()
+    + montador()
+    + sCapa(st.ym, areas) + lista.map(function(m){ return m.fn(st.ym); }).join('') + sFim()
     + '<div class="rr-pbar"><button class="rr-prev">◀</button><span></span><button class="rr-next">▶</button><button class="rr-sair">Sair (Esc)</button></div>';
   root.appendChild(wrap);
+  ligarMontador(wrap, root);
   wrap.querySelector('.rr-sel').onchange = function(){ st.ym = this.value; APP.reuniao(root); };
   wrap.querySelector('.rr-go').onclick = function(){ apresentar(wrap, true); };
   wrap.querySelector('.rr-prev').onclick = function(){ st.idx--; mostrar(wrap); };
@@ -2411,6 +2476,21 @@ var css = ''
 + '.rr-capa h1{ font-size:48px; font-weight:800; margin:22px 0 8px; letter-spacing:-.01em; line-height:1.05 }.rr-capa p{ color:#a8b3c7; margin:0 0 18px; font-size:15px }.rr-capa ul{ list-style:none; padding:0; margin:0; display:flex; flex-direction:column; gap:8px; font-size:14px }.rr-capa li::before{ content:"›  "; color:#a8b3c7 }'
 + '.rr-capa .rr-foot{ color:#7c879c }.rr-fim .rr-capa-in{ text-align:center; padding:50px 8px 60px }.rr-fim p{ letter-spacing:.2em; font-weight:700 }'
 + '.rr-pbar{ display:none }'
++ '.rr-mont{ border:1px solid var(--line); border-radius:14px; background:var(--surface); padding:0 18px }.rr-mont>summary{ cursor:pointer; padding:14px 0; font-weight:750; font-size:14px; list-style:none; display:flex; gap:12px; align-items:center }.rr-mont>summary::before{ content:"▸"; color:var(--mute) }.rr-mont[open]>summary::before{ content:"▾" }'
++ '.rr-mont>summary small{ margin-left:auto; font-family:"JetBrains Mono", ui-monospace, monospace; font-weight:500; font-size:11.5px; color:var(--mute); border:1px solid var(--line); border-radius:999px; padding:4px 12px }'
++ '.rr-mbar{ display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px }.rr-mcols{ display:grid; grid-template-columns:1.1fr 1fr; gap:22px; padding-bottom:18px }'
++ '.rr-mt{ font-size:11px; font-weight:800; letter-spacing:.1em; text-transform:uppercase; color:var(--mute); margin-bottom:10px }.rr-mt small{ text-transform:none; letter-spacing:0; font-weight:500; margin-left:6px }'
++ '.rr-mg{ border:1px solid var(--line); border-top:3px solid var(--c); border-radius:12px; padding:12px; margin-bottom:12px }.rr-mg-h{ display:flex; justify-content:space-between; align-items:center; font-weight:800; font-size:12.5px; letter-spacing:.06em; text-transform:uppercase; margin-bottom:10px }'
++ '.rr-mg-h i{ display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--c); margin-right:8px }.rr-mg-h small{ color:var(--mute); font-weight:600 }'
++ '.rr-mi{ display:flex; align-items:center; gap:12px; border:1px solid var(--line); border-left:3px solid var(--c); border-radius:10px; padding:10px 12px; margin-top:8px; cursor:pointer }.rr-mi>div{ flex:1 }.rr-mi b{ display:block; font-size:13.5px }.rr-mi span{ font-size:11.5px; color:var(--mute) }'
++ '.rr-mi input{ display:none }.rr-mi em{ width:34px; height:20px; border-radius:999px; background:var(--line-2); position:relative; flex:0 0 auto; transition:background .15s }.rr-mi em::after{ content:""; position:absolute; top:3px; left:3px; width:14px; height:14px; border-radius:50%; background:#fff; transition:left .15s }'
++ '.rr-mi.on em{ background:var(--c) }.rr-mi.on em::after{ left:17px }.rr-mi:not(.on){ opacity:.7 }'
++ '.rr-ord{ list-style:none; margin:0; padding:10px; border:2px dashed var(--line-2); border-radius:12px; display:flex; flex-direction:column; gap:8px }'
++ '.rr-ord li{ display:flex; align-items:center; gap:10px; border:1px solid var(--line); border-left:3px solid var(--c); border-radius:10px; padding:9px 10px; background:var(--surface) }.rr-ord li>div{ flex:1; min-width:0 }.rr-ord li>div b{ display:block; font-size:13px }.rr-ord li>div span{ font-size:11px; color:var(--mute) }'
++ '.rr-ord .rr-dr{ cursor:grab; color:var(--mute) }.rr-ord .rr-n{ width:22px; height:22px; border-radius:6px; background:var(--c); color:#fff; display:grid; place-items:center; font-size:12px; flex:0 0 auto }'
++ '.rr-ord button{ background:transparent; border:0; color:var(--mute); cursor:pointer; font-size:12px; padding:4px 6px; border-radius:6px }.rr-ord button:hover{ background:var(--surface-2); color:var(--ink) }.rr-ord .rr-x{ font-size:16px }'
++ '.rr-ord li.arr{ opacity:.4 }.rr-ord li.alvo{ outline:2px solid var(--c) }.rr-ord .rr-vazio{ border:0; color:var(--mute); font-size:12.5px; justify-content:center; padding:14px }'
++ 'body.rr-pres .rr-mont{ display:none }@media (max-width:1100px){ .rr-mcols{ grid-template-columns:1fr } }'
 + 'body.rr-pres .side, body.rr-pres .topbar, body.rr-pres .credit, body.rr-pres .toasts{ display:none !important }body.rr-pres .app{ grid-template-columns:1fr !important }'
 + 'body.rr-pres .content{ padding:0 !important; max-width:none !important }body.rr-pres .rr-bar0{ display:none }'
 + 'body.rr-pres .rr-slide{ display:none; height:100vh; border-radius:0; border:0; padding:0 4.5vw; box-sizing:border-box; flex-direction:column; overflow:hidden }body.rr-pres .rr-slide.on{ display:flex }'
