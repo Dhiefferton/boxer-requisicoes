@@ -31,6 +31,22 @@ const MULTI = ['checklist_vertical', 'checklist_horizontal', 'label_select'];
 const SEMPRE_OCULTOS_REGEX = /^\[ocultar\]|legados/i;
 
 const lim = (v, n) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
+// Comentários migrados do RD chegaram ao Pipefy com acento quebrado ("nÃ£o", "ðŸ¤–"): desfaz a dupla codificação
+export function consertarAcentos(t) {
+  const s = String(t ?? '');
+  if (!/Ã[\u0080-\u00BF]|Â[\u0080-\u00BF]|ð\u0178|â\u20AC/.test(s)) return s;
+  try {
+    const bytes = [];
+    for (const ch of s) {
+      const c = ch.codePointAt(0);
+      if (c < 256) bytes.push(c);
+      else { const w1252 = { 0x20AC: 0x80, 0x201A: 0x82, 0x0192: 0x83, 0x201E: 0x84, 0x2026: 0x85, 0x2020: 0x86, 0x2021: 0x87, 0x02C6: 0x88, 0x2030: 0x89, 0x0160: 0x8A, 0x2039: 0x8B, 0x0152: 0x8C, 0x017D: 0x8E, 0x2018: 0x91, 0x2019: 0x92, 0x201C: 0x93, 0x201D: 0x94, 0x2022: 0x95, 0x2013: 0x96, 0x2014: 0x97, 0x02DC: 0x98, 0x2122: 0x99, 0x0161: 0x9A, 0x203A: 0x9B, 0x0153: 0x9C, 0x017E: 0x9E, 0x0178: 0x9F }[c];
+        if (w1252 === undefined) return s; bytes.push(w1252); }
+    }
+    const out = Buffer.from(bytes).toString('utf8');
+    return out.includes('\uFFFD') ? s : out;
+  } catch { return s; }
+}
 const listaJson = (v) => { try { const a = JSON.parse(v); return Array.isArray(a) ? a.map(String) : null; } catch { return null; } };
 
 let estrutura = null;
@@ -107,6 +123,8 @@ async function montarTela(copia, est, m) {
       ON CONFLICT (chave) DO UPDATE SET nome = EXCLUDED.nome, cor = EXCLUDED.cor, ordem = EXCLUDED.ordem, ativo = TRUE`,
       [`f${f.id}`, lim(f.name, 80), CORES_FASE[String(f.color || '').toLowerCase()] || '#64748b', (i + 1) * 10]);
   }
+
+  m.colunas = fases.map(f => `f${f.id}`);
 
   // Campos
   const ocultos = new Set((est.condicionais || []).filter(c => SEMPRE_OCULTOS_REGEX.test(c.name || ''))
@@ -210,7 +228,7 @@ function valoresDoCard(d, m, regs) {
     if (t === 'date' || t === 'due_date') { v[fid] = f.date_value ? String(f.date_value).slice(0, 10) : (f.value || ''); continue; }
     if (t === 'datetime') { v[fid] = f.datetime_value ? String(f.datetime_value).slice(0, 16) : (f.value || ''); continue; }
     if ((t === 'currency' || t === 'number') && f.float_value != null) { v[fid] = String(f.float_value); continue; }
-    v[fid] = f.value ?? '';
+    v[fid] = consertarAcentos(f.value ?? '');
   }
   if ((d.labels || []).length) v.__etiquetas = JSON.stringify(d.labels.map(l => lim(l.name, 120)));
   if ((d.assignees || []).length) v.__responsaveis = d.assignees.map(a => a.name).join(', ');
@@ -237,14 +255,14 @@ async function montarCards(copia, m, inicio) {
       const cardId = ins.rows[0].id;
       // Histórico: criado, fases (em ordem) e comentários
       const linhas = [[`c${pid}`, 'criado', null, null, `Card criado no Pipefy`, d.createdBy?.name || null, criado]];
-      const hist = [...(d.phases_history || [])].filter(h => h.firstTimeIn).sort((a, b) => String(a.firstTimeIn).localeCompare(String(b.firstTimeIn)));
+      const hist = [...(d.phases_history || [])].filter(h => h.firstTimeIn && m.colunas?.includes(`f${h.phase?.id}`)).sort((a, b) => String(a.firstTimeIn).localeCompare(String(b.firstTimeIn)));
       let de = null;
       for (const h of hist) {
         const para = `f${h.phase?.id}`;
         linhas.push([`h${pid}:${h.phase?.id}:${h.firstTimeIn}`, 'movido', de, para, `Entrou em ${h.phase?.name || ''}`, null, h.firstTimeIn]);
         de = para;
       }
-      for (const c of d.comments || []) linhas.push([`m${c.id}`, 'comentario', null, null, String(c.text || '').slice(0, 5000), c.author?.name || null, c.created_at || criado]);
+      for (const c of d.comments || []) linhas.push([`m${c.id}`, 'comentario', null, null, consertarAcentos(c.text).slice(0, 5000), c.author?.name || null, c.created_at || criado]);
       const vals = [], params = [];
       linhas.forEach((l, i) => {
         const b = i * 9;
@@ -254,7 +272,7 @@ async function montarCards(copia, m, inicio) {
       // pipefy_ref vai no fim para cada linha
       const sql = `INSERT INTO bx_quadro_movimentos (quadro_id, pedido_id, referencia, tipo, de_status, para_status, descricao, usuario_nome, origem, criado_em, pipefy_ref)
         VALUES ${linhas.map((l, i) => vals[i].replace(/\)$/, `,$${linhas.length * 9 + i + 1})`)).join(',')}
-        ON CONFLICT (quadro_id, pipefy_ref) WHERE pipefy_ref IS NOT NULL DO NOTHING`;
+        ON CONFLICT (quadro_id, pipefy_ref) WHERE pipefy_ref IS NOT NULL DO UPDATE SET descricao = EXCLUDED.descricao, de_status = EXCLUDED.de_status, para_status = EXCLUDED.para_status`;
       await query(sql, [...params, ...linhas.map(l => `${qid}:${l[0]}`.slice(0, 200))]);
       feitos++;
       m.ultimo_card = pid;
@@ -316,6 +334,12 @@ export async function passoMontar(req, res, next) {
     if (copia.etapa !== 'concluida' && !passouBases) return res.status(400).json({ erro: 'A cópia do Pipefy ainda não terminou as databases usadas pelo CRM.' });
     const m = copia.montagem || {};
     m.etapa = m.etapa || 'bases';
+    if (!m.colunas && m.quadro_id) m.colunas = (est.fases || []).filter(f => !f.isDraft).map(f => `f${f.id}`);
+    // recomeçar os cards (ex.: depois de corrigir a montagem): body { refazer_cards: true }
+    if (req.body?.refazer_cards && ['cards', 'anexos', 'pronto'].includes(m.etapa)) {
+      m.etapa = 'cards'; m.ultimo_card = ''; m.ultimo_anexo = '';
+      if (m.quadro_id) await query(`DELETE FROM bx_quadro_movimentos WHERE quadro_id = $1 AND origem = 'pipefy' AND tipo = 'movido' AND para_status NOT IN (SELECT unnest($2::text[]))`, [m.quadro_id, m.colunas || []]);
+    }
     const inicio = Date.now();
     try {
       if (m.etapa === 'bases') { await montarBases(copia, est, m); m.etapa = 'tela'; }
