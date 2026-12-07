@@ -83,6 +83,7 @@ import { verEmailsFaturamento } from '../controllers/faturamentoOrcamento.js';
 import { saidasMarketplace, reposicaoMarketplace, relatoriosMarketplace, relatorioMarketplace, gerarRelatorioMarketplace, sincronizarMarketplace } from '../controllers/marketplaceController.js';
 import { verAcessoFrotas, salvarAcessoFrotas } from '../controllers/frotasUsuariosController.js';
 import { verAcessoWms, salvarAcessoWms } from '../controllers/wmsUsuariosController.js';
+import { procurarPipes, iniciarCopia, passoCopia, verCopia } from '../controllers/copiaPipefyController.js';
 
 const router = Router();
 
@@ -151,6 +152,11 @@ router.get('/admin/usuarios/:id/frotas', autenticar, exigirPerfil('admin'), verA
 router.put('/admin/usuarios/:id/frotas', autenticar, exigirPerfil('admin'), salvarAcessoFrotas);
 router.get('/admin/usuarios/:id/wms', autenticar, exigirPerfil('admin'), verAcessoWms);
 router.put('/admin/usuarios/:id/wms', autenticar, exigirPerfil('admin'), salvarAcessoWms);
+// Cópia única de um pipe do Pipefy (CRM BOXER SOLDAS): só leitura no Pipefy, guarda a foto no banco
+router.get('/admin/pipefy-copia/pipes', autenticar, exigirPerfil('admin'), procurarPipes);
+router.post('/admin/pipefy-copia/iniciar', autenticar, exigirPerfil('admin'), iniciarCopia);
+router.post('/admin/pipefy-copia/:id/passo', autenticar, exigirPerfil('admin'), passoCopia);
+router.get('/admin/pipefy-copia/:id', autenticar, exigirPerfil('admin'), verCopia);
 
 // ── Admin — Departamentos
 router.get('/admin/departamentos',       autenticar, listarDepartamentos);
