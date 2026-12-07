@@ -60,7 +60,7 @@ const garantir = () => (estrutura ||= query(`
 const cacheTipos = new Map();
 async function camposDoTipo(tipo) {
   if (cacheTipos.has(tipo)) return cacheTipos.get(tipo);
-  const d = await pf(`query($n:String!){ __type(name:$n){ fields { name args { name type { kind name ofType { kind name } } } type { kind name ofType { kind name ofType { kind name ofType { kind name } } } } } } }`, { n: tipo });
+  const d = await pf(`query($n:String!){ __type(name:$n){ fields { name args { name type { kind name ofType { kind name ofType { kind name ofType { kind name } } } } } type { kind name ofType { kind name ofType { kind name ofType { kind name } } } } } } }`, { n: tipo });
   const mapa = new Map((d?.__type?.fields || []).map(f => [f.name, f]));
   cacheTipos.set(tipo, mapa);
   return mapa;
@@ -71,14 +71,60 @@ async function sel(tipo, itens) {
   return itens.filter(i => mapa.has(Array.isArray(i) ? i[0] : i)).map(i => (Array.isArray(i) ? `${i[0]} { ${i[1]} }` : i)).join(' ');
 }
 
+// Tipo "de verdade" de um campo (tira NON_NULL/LIST)
+function baseTipo(t) { let x = t; while (x && (x.kind === 'NON_NULL' || x.kind === 'LIST')) x = x.ofType; return x || {}; }
+const cacheUniao = new Map();
+async function tiposDaUniao(nome) {
+  if (cacheUniao.has(nome)) return cacheUniao.get(nome);
+  const d = await pf(`query($n:String!){ __type(name:$n){ possibleTypes { name } } }`, { n: nome });
+  const l = (d?.__type?.possibleTypes || []).map(x => x.name);
+  cacheUniao.set(nome, l);
+  return l;
+}
+// Seleção automática: todos os campos simples do tipo e, até `prof` níveis, os objetos/uniões dentro dele.
+// Pula campos que exigem argumento. Usada onde a API do Pipefy muda de forma entre versões.
+async function selTudo(tipo, prof = 1, pular = []) {
+  const mapa = await camposDoTipo(tipo);
+  const partes = [];
+  for (const [nome, f] of mapa) {
+    if (pular.includes(nome)) continue;
+    if ((f.args || []).some(a => a.type?.kind === 'NON_NULL')) continue;
+    const b = baseTipo(f.type);
+    if (b.kind === 'SCALAR' || b.kind === 'ENUM') { partes.push(nome); continue; }
+    if (prof <= 0) continue;
+    if (b.kind === 'OBJECT') {
+      const dentro = await selTudo(b.name, prof - 1, pular);
+      if (dentro) partes.push(`${nome} { ${dentro} }`);
+    } else if (b.kind === 'UNION') {
+      const frags = [];
+      for (const t of await tiposDaUniao(b.name)) {
+        const dentro = await selTudo(t, 0);
+        if (dentro) frags.push(`... on ${t} { ${dentro} }`);
+      }
+      if (frags.length) partes.push(`${nome} { __typename ${frags.join(' ')} }`);
+    }
+  }
+  return partes.join(' ');
+}
+
 // ── Peças das consultas ───────────────────────────────────────
 async function selCampo() {
   const base = await sel('PhaseField', ['id', 'internal_id', 'uuid', 'label', 'type', 'description', 'help', 'required', 'editable',
     'options', 'is_multiple', 'minimal_view', 'custom_validation', 'index', 'index_name', 'synced_with_card', 'canConnectExisting',
     'canConnectMultiples', 'canCreateNewConnected', 'allChildrenMustBeDoneToFinishParent', 'allChildrenMustBeDoneToMoveParent',
     'childMustExistToMoveParent', 'childMustExistToFinishParent', 'unique', 'phase']);
-  const temRepo = (await camposDoTipo('PhaseField')).has('connectedRepo');
-  return base.replace(/\bphase\b/, 'phase { id name }') + (temRepo ? ' connectedRepo { __typename ... on Pipe { id name } ... on Table { id name } }' : '');
+  const mapa = await camposDoTipo('PhaseField');
+  let repo = '';
+  if (mapa.has('connectedRepo')) {
+    const frags = [];
+    for (const t of await tiposDaUniao(baseTipo(mapa.get('connectedRepo').type).name)) {
+      const m = await camposDoTipo(t);
+      const q = ['id', 'name'].filter(x => m.has(x)).join(' ');
+      if (q) frags.push(`... on ${t} { ${q} }`);
+    }
+    if (frags.length) repo = ` connectedRepo { __typename ${frags.join(' ')} }`;
+  }
+  return base.replace(/\bphase\b/, 'phase { id name }') + repo;
 }
 
 async function lerEstrutura(pipeId, erros) {
@@ -90,9 +136,9 @@ async function lerEstrutura(pipeId, erros) {
     const p = await sel('Pipe', ['id', 'uuid', 'name', 'description', 'icon', 'color', 'public', 'public_form', 'anyone_can_create_card',
       'only_admin_can_remove_cards', 'only_assignees_can_edit_cards', 'expiration_time_by_unit', 'expiration_unit', 'cards_count',
       'opened_cards_count', 'role', 'noun', 'emailAddress', 'create_card_label', 'title_field', 'organizationId', 'organization',
-      'created_at', 'clone_from_id', 'subtitles', 'summary_options', 'summary_attributes']);
+      'created_at', 'clone_from_id', 'subtitles']);
     const sp = p.replace(/\btitle_field\b/, 'title_field { id label }').replace(/\borganization\b/, 'organization { id name }')
-      .replace(/\bsubtitles\b/, 'subtitles { id label }').replace(/\bsummary_options\b/, 'summary_options { name }').replace(/\bsummary_attributes\b/, 'summary_attributes { name }');
+      .replace(/\bsubtitles\b/, 'subtitles { id label }');
     return (await pf(`query($id:ID!){ pipe(id:$id){ ${sp} } }`, { id: pipeId }))?.pipe;
   });
   await tentar('fases', async () => {
@@ -117,28 +163,46 @@ async function lerEstrutura(pipeId, erros) {
     return (d?.emailTemplates?.edges || []).map(e => e.node);
   });
   await tentar('relacoes', async () => {
-    const d = await pf(`query($id:ID!){ pipe(id:$id){
-      childrenRelations { id name source { __typename ... on Pipe { id name } } child { __typename ... on Pipe { id name } ... on Table { id name } } canCreateNewItems canConnectExistingItems canConnectMultipleItems autoFillFieldEnabled ownFieldMaps { fieldId inputMode value } }
-      parentsRelations { id name source { __typename ... on Pipe { id name } ... on Table { id name } } child { __typename ... on Pipe { id name } } } } }`, { id: pipeId });
-    return d?.pipe;
+    const m = await camposDoTipo('Pipe');
+    const out = {};
+    for (const nome of ['childrenRelations', 'parentsRelations']) {
+      if (!m.has(nome)) continue;
+      const q = await selTudo(baseTipo(m.get(nome).type).name, 1);
+      out[nome] = (await pf(`query($id:ID!){ pipe(id:$id){ ${nome} { ${q} } } }`, { id: pipeId }))?.pipe?.[nome];
+    }
+    return out;
   });
   await tentar('automacoes', async () => {
-    // A API de automações muda de nome entre versões: tenta as formas conhecidas
+    // Monta a chamada com os argumentos que a API de automações tiver nesta versão
     const orgId = est.pipe?.organizationId || est.pipe?.organization?.id;
-    const tentativas = [
-      [`query($r:[ID]){ automations(repoIds:$r){ edges { node { id name active event_id action_id event_repo { id name } action_repo { id name } event_params { to_phase_id from_phase_id fieldId triggerFieldIds } action_params { to_phase_id fields_attributes { field_id input_mode value } email_template_id } condition { expressions { field_address operation value } } created_at } } } }`, { r: [pipeId] }],
-      [`query($o:ID!,$r:[ID]){ automations(organizationId:$o, filter:{ repoIds:$r }){ edges { node { id name active event_id action_id event_repo { id name } action_repo { id name } created_at } } } }`, { o: orgId, r: [pipeId] }],
-      [`query($o:ID!){ automations(organizationId:$o){ edges { node { id name active event_id action_id event_repo { id name } action_repo { id name } created_at } } } }`, { o: orgId }],
-    ];
-    let ultimoErro;
-    for (const [q, v] of tentativas) {
-      try {
-        const d = await pf(q, v);
-        const lista = (d?.automations?.edges || []).map(e => e.node);
-        return lista.filter(a => !a.event_repo || String(a.event_repo.id) === String(pipeId) || String(a.action_repo?.id) === String(pipeId));
-      } catch (e) { ultimoErro = e; }
+    const qf = (await camposDoTipo('Query')).get('automations');
+    if (!qf) throw new Error('A API não tem a consulta de automações.');
+    const nomesArgs = (qf.args || []).map(x => x.name);
+    const vars = {}, decl = [], uso = [];
+    const add = (nome, tipoGql, valor) => { decl.push(`$${nome}:${tipoGql}`); uso.push(`${nome}:$${nome}`); vars[nome] = valor; };
+    for (const x of qf.args || []) {
+      const t = x.type?.kind === 'NON_NULL' ? `${baseTipo(x.type).name}!` : baseTipo(x.type).name;
+      const ehLista = (x.type?.kind === 'LIST') || (x.type?.ofType?.kind === 'LIST');
+      if (/organization/i.test(x.name)) add(x.name, t, orgId);
+      else if (/repo/i.test(x.name) && ehLista) add(x.name, `[${baseTipo(x.type).name}]`, [pipeId]);
+      else if (/repo/i.test(x.name)) add(x.name, t, pipeId);
+      else if (/^first$/.test(x.name)) add(x.name, t, 500);
     }
-    throw ultimoErro;
+    const tipoRet = baseTipo(qf.type).name;
+    const mRet = await camposDoTipo(tipoRet);
+    let corpo, ler;
+    if (mRet.has('edges')) {
+      const no = baseTipo((await camposDoTipo(baseTipo(mRet.get('edges').type).name)).get('node').type).name;
+      corpo = `edges { node { ${await selTudo(no, 2)} } }`;
+      ler = (d) => (d?.automations?.edges || []).map(e => e.node);
+    } else {
+      corpo = await selTudo(tipoRet, 2);
+      ler = (d) => (Array.isArray(d?.automations) ? d.automations : [d?.automations].filter(Boolean));
+    }
+    const d = await pf(`query${decl.length ? `(${decl.join(',')})` : ''}{ automations${uso.length ? `(${uso.join(',')})` : ''} { ${corpo} } }`, vars);
+    const lista = ler(d);
+    const toca = (a) => JSON.stringify(a).includes(`"${pipeId}"`);
+    return { args: nomesArgs, todas: lista.length, lista: lista.filter(toca) };
   });
 
   // Databases e pipes ligados pelos campos de conexão
@@ -276,9 +340,9 @@ export async function passoCopia(req, res, next) {
       await query(`UPDATE bx_pipefy_copias SET erros = $2::jsonb, chamadas = chamadas + $3, atualizado_em = NOW() WHERE id = $1`, [c.id, JSON.stringify(erros.slice(-50)), chamadas]);
       return res.status(502).json({ erro: `Pipefy (${etapa}): ${e.message}`, ...resumo({ ...c, etapa, n_cards: nCards, n_registros: nReg, erros }) });
     }
-    const r = (await query(`UPDATE bx_pipefy_copias SET etapa = $2, cursor = $3::jsonb, estrutura = $4::jsonb, erros = $5::jsonb, n_cards = $6, n_registros = $7,
+    const r = (await query(`UPDATE bx_pipefy_copias SET etapa = $2, cursor = $3::jsonb, estrutura = COALESCE($4::jsonb, estrutura), erros = $5::jsonb, n_cards = $6, n_registros = $7,
         chamadas = chamadas + $8, atualizado_em = NOW(), concluido_em = CASE WHEN $2 = 'concluida' THEN NOW() ELSE NULL END WHERE id = $1 RETURNING *`,
-      [c.id, etapa, JSON.stringify(cursor), JSON.stringify(est), JSON.stringify(erros.slice(-50)), nCards, nReg, chamadas])).rows[0];
+      [c.id, etapa, JSON.stringify(cursor), c.etapa === 'estrutura' ? JSON.stringify(est) : null, JSON.stringify(erros.slice(-50)), nCards, nReg, chamadas])).rows[0];
     res.json(resumo(r));
   } catch (err) { next(err); }
 }
@@ -290,10 +354,24 @@ function resumo(c) {
     n_cards: c.n_cards, total_cards: est.pipe?.cards_count ?? null, n_registros: c.n_registros,
     fases: (est.fases || []).map(f => ({ id: f.id, nome: f.name, campos: (f.fields || []).length, cards: f.cards_count })),
     campos_formulario: (est.formulario_inicial || []).length, etiquetas: (est.etiquetas || []).length,
-    automacoes: Array.isArray(est.automacoes) ? est.automacoes.length : null, condicionais: (est.condicionais || []).length,
+    automacoes: Array.isArray(est.automacoes) ? est.automacoes.length : (est.automacoes?.lista?.length ?? null), condicionais: (est.condicionais || []).length,
     tabelas: (est.tabelas || []).map(t => ({ id: t.id, nome: t.name, registros: t.table_records_count })),
     erros: c.erros || [], chamadas: c.chamadas, concluido_em: c.concluido_em,
   };
+}
+
+// POST /admin/pipefy-copia/:id/estrutura — lê de novo só a estrutura (fases, campos, automações...), sem mexer nos cards
+export async function refazerEstrutura(req, res, next) {
+  try {
+    await garantir();
+    const c = (await query(`SELECT * FROM bx_pipefy_copias WHERE id = $1`, [Number(req.params.id) || 0])).rows[0];
+    if (!c) return res.status(404).json({ erro: 'Cópia não encontrada.' });
+    const errosEst = [];
+    const est = await lerEstrutura(c.pipe_id, errosEst);
+    const r = (await query(`UPDATE bx_pipefy_copias SET estrutura = $2::jsonb, pipe_nome = COALESCE($3, pipe_nome), atualizado_em = NOW() WHERE id = $1 RETURNING *`,
+      [c.id, JSON.stringify(est), est.pipe?.name || null])).rows[0];
+    res.json({ ...resumo(r), erros_estrutura: errosEst });
+  } catch (err) { next(err); }
 }
 
 // GET /admin/pipefy-copia/:id — andamento; ?completo=1 devolve a estrutura inteira

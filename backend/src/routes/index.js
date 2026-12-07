@@ -83,7 +83,7 @@ import { verEmailsFaturamento } from '../controllers/faturamentoOrcamento.js';
 import { saidasMarketplace, reposicaoMarketplace, relatoriosMarketplace, relatorioMarketplace, gerarRelatorioMarketplace, sincronizarMarketplace } from '../controllers/marketplaceController.js';
 import { verAcessoFrotas, salvarAcessoFrotas } from '../controllers/frotasUsuariosController.js';
 import { verAcessoWms, salvarAcessoWms } from '../controllers/wmsUsuariosController.js';
-import { procurarPipes, iniciarCopia, passoCopia, verCopia } from '../controllers/copiaPipefyController.js';
+import { procurarPipes, iniciarCopia, passoCopia, verCopia, refazerEstrutura } from '../controllers/copiaPipefyController.js';
 
 const router = Router();
 
@@ -156,6 +156,7 @@ router.put('/admin/usuarios/:id/wms', autenticar, exigirPerfil('admin'), salvarA
 router.get('/admin/pipefy-copia/pipes', autenticar, exigirPerfil('admin'), procurarPipes);
 router.post('/admin/pipefy-copia/iniciar', autenticar, exigirPerfil('admin'), iniciarCopia);
 router.post('/admin/pipefy-copia/:id/passo', autenticar, exigirPerfil('admin'), passoCopia);
+router.post('/admin/pipefy-copia/:id/estrutura', autenticar, exigirPerfil('admin'), refazerEstrutura);
 router.get('/admin/pipefy-copia/:id', autenticar, exigirPerfil('admin'), verCopia);
 
 // ── Admin — Departamentos
