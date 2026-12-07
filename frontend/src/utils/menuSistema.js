@@ -36,7 +36,6 @@ export const SISTEMA = [
   { chave: 'operador', grupo: 'almoxarifado', rota: '/operador', nome: 'Operador', icon: LayoutDashboard, cor: '#2563eb', desc: 'Separação das requisições' },
   { chave: 'entradas', grupo: 'almoxarifado', rota: '/entradas', nome: 'Entradas', icon: PackageOpen, cor: '#0d9488', desc: 'Notas de entrada' },
   { chave: 'estoque', grupo: 'almoxarifado', rota: '/estoque', nome: 'Estoque', icon: Warehouse, cor: '#0891b2', desc: 'Saldo de estoque' },
-  { chave: 'recebimento_importacao', grupo: 'almoxarifado', rota: '/recebimento-importacao', nome: 'Recebimento / Importação', icon: Truck, cor: '#7c3aed', desc: 'Conferência de importação' },
   { chave: 'necessidade_pecas', grupo: 'almoxarifado', rota: '/necessidade-pecas', nome: 'Necessidade de Peças', icon: Puzzle, cor: '#dc2626', desc: 'Peças a comprar' },
   { chave: 'compras', grupo: 'almoxarifado', rota: '/compras', nome: 'Compras', icon: ShoppingCart, cor: '#ca8a04', desc: 'Pedidos de compra' },
   { chave: 'mrp', grupo: 'almoxarifado', rota: '/mrp', nome: 'MRP', icon: BarChart3, cor: '#be185d', desc: 'Planejamento' },

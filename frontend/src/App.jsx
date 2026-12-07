@@ -30,7 +30,6 @@ import Construtor from './pages/operador/Construtor';
 import Inicio from './pages/Inicio';
 import Databases from './pages/operador/Databases';
 import Armazenamento from './pages/operador/Armazenamento';
-import RecebimentoImportacao from './pages/operador/RecebimentoImportacao';
 import Relatorios from './pages/operador/Relatorios';
 import Integracoes from './pages/operador/Integracoes';
 import PedidosOrcamento from './pages/operador/PedidosOrcamento';
@@ -118,9 +117,8 @@ export default function App() {
             <Route path="/compras" element={
               <RotaTela tela="compras"><Compras /></RotaTela>
             } />
-            <Route path="/recebimento-importacao" element={
-              <RotaTela tela="recebimento_importacao"><RecebimentoImportacao /></RotaTela>
-            } />
+            {/* Recebimento/Importação saiu em 07/12/2026: o recebimento é feito no WMS (Recebimento por NF) */}
+            <Route path="/recebimento-importacao" element={<Navigate to="/" replace />} />
             <Route path="/integracoes" element={
               <RotaTela tela="integracoes"><Integracoes /></RotaTela>
             } />

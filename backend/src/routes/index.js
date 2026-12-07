@@ -52,12 +52,6 @@ import {
 } from '../controllers/lojinhaController.js';
 import { acessoCif, listarPedidosCif, moverPedidoCif, editarCamposCif, renomearCif, verConfigCif, salvarConfigCif, adicionarOpcaoCif, importarEntradaGarantia, verTratativaCif, anexoTratativaCif, excluirPedidoCif, criarOrcamentoPerda } from '../controllers/logisticaCifController.js';
 import {
-  listarNotas as listarNotasRecImp, detalharNota as detalharNotaRecImp, verFoto as verFotoRecImp,
-  fotoCatalogo as fotoCatalogoRecImp, enviarFoto as enviarFotoRecImp, excluirFoto as excluirFotoRecImp,
-  marcarItem as marcarItemRecImp, substituirFoto as substituirFotoRecImp,
-  adicionarExtra as adicionarExtraRecImp, excluirExtra as excluirExtraRecImp,
-} from '../controllers/recebimentoImportacaoController.js';
-import {
   estadoImportacao as estadoImpRel, listarPipesPipefy as listarPipesPipefyRel, importarLote as importarLoteRel,
   listarPipes as listarPipesRel, executarRelatorio as executarRel, listarRelatorios as listarRel, verRelatorio as verRel,
   criarRelatorio as criarRel, salvarRelatorio as salvarRel, excluirRelatorio as excluirRel,
@@ -434,17 +428,7 @@ router.post('/relatorios',                         ...relBase,  criarRel);
 router.patch('/relatorios/:id',                    ...relBase,  salvarRel);
 router.delete('/relatorios/:id',                   ...relBase,  excluirRel);
 
-// ── Recebimento/Importação (fotos das peças das NFs de importação)
-const recImp = [autenticar, exigirPerfil('operador', 'admin')];
-router.get('/recebimento-importacao/notas',                 ...recImp, listarNotasRecImp);
-router.get('/recebimento-importacao/notas/:id',             ...recImp, detalharNotaRecImp);
-router.get('/recebimento-importacao/fotos/:id',             ...recImp, verFotoRecImp);
-router.delete('/recebimento-importacao/fotos/:id',          ...recImp, excluirFotoRecImp);
-router.patch('/recebimento-importacao/fotos/:id',           ...recImp, substituirFotoRecImp);
-router.get('/recebimento-importacao/catalogo/:sku/foto',    ...recImp, fotoCatalogoRecImp);
-router.post('/recebimento-importacao/itens/:itemId/fotos',  ...recImp, enviarFotoRecImp);
-router.patch('/recebimento-importacao/itens/:itemId',       ...recImp, marcarItemRecImp);
-router.post('/recebimento-importacao/notas/:id/extras',     ...recImp, adicionarExtraRecImp);
-router.delete('/recebimento-importacao/extras/:id',         ...recImp, excluirExtraRecImp);
+// Recebimento/Importação: tela retirada em 07/12/2026 (recebimento agora no WMS). As tabelas rec_imp_*
+// continuam para a planilha (/api/planilhas/recebimento-pecas) e a foto do catálogo segue em /integracoes/wms.
 
 export default router;
