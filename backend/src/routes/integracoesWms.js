@@ -5,7 +5,7 @@
 import { Router } from 'express';
 import { autenticarChave } from '../controllers/apiPublicaController.js';
 import { separacaoConcluidaWms } from '../controllers/lojinhaController.js';
-import { fotoCatalogo } from '../controllers/recebimentoImportacaoController.js';
+import { fotoCatalogo, historicoParaWms, verFoto as verFotoRecImp } from '../controllers/recebimentoImportacaoController.js';
 import { receberTemposWms } from '../integrations/temposPedidos.js';
 import { receberEntregaWms } from '../integrations/entregaEnvioWms.js';
 
@@ -37,6 +37,15 @@ router.get('/catalogo/:sku/foto', (req, res, next) => {
   }
   return fotoCatalogo(req, res, next);
 });
+// GET /api/integracoes/wms/rec-imp e /rec-imp/fotos/:id (07/12/2026, leitura) - conferências feitas na antiga
+// tela Recebimento/Importação, mostradas no painel do WMS (Conferências do almoxarifado).
+const telaEstoque = (req, res, next) => {
+  const telas = Array.isArray(req.chaveApi?.telas) ? req.chaveApi.telas : [];
+  if (!telas.includes('estoque') && !telas.includes('lojinha')) return res.status(403).json({ erro: 'Esta chave não tem a tela "estoque".' });
+  return next();
+};
+router.get('/rec-imp', telaEstoque, historicoParaWms);
+router.get('/rec-imp/fotos/:id', telaEstoque, verFotoRecImp);
 // POST /api/integracoes/wms/entrega (03/12/2026) - envio de cliente que retira concluído no WMS:
 // acha os cards pela NF na coluna "Período de entrega" (Orçamentos, Lojinha, Garantia), preenche e conclui.
 router.post('/entrega', (req, res, next) => {

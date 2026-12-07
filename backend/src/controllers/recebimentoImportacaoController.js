@@ -506,3 +506,37 @@ export async function excluirExtra(req, res, next) {
     res.json({ ok: true });
   } catch (err) { next(err); }
 }
+
+// ── Histórico para o WMS (07/12/2026) ─────────────────────────
+// A tela Recebimento/Importação saiu; as conferências feitas nela aparecem na tela
+// "Conferências do almoxarifado" do painel do WMS. Só leitura.
+// GET /api/integracoes/wms/rec-imp?de=AAAA-MM-DD&ate=AAAA-MM-DD
+export async function historicoParaWms(req, res, next) {
+  try {
+    await garantirEstrutura();
+    const de = /^\d{4}-\d{2}-\d{2}$/.test(req.query.de || '') ? req.query.de : '2026-09-01';
+    const ate = /^\d{4}-\d{2}-\d{2}$/.test(req.query.ate || '') ? req.query.ate : '2999-12-31';
+    const r = await query(
+      `WITH itens AS (
+         SELECT n.nf_erp_id, n.numero, n.fornecedor, n.data_nota, x.item->>'sku' AS sku, x.item->>'descricao' AS descricao,
+                (x.item->>'quantidade')::numeric AS quantidade, (x.item->>'item_erp_id')::bigint AS item_erp_id
+           FROM rec_imp_notas n, jsonb_array_elements(n.itens) AS x(item)
+          WHERE n.status_fiscal IS DISTINCT FROM 'CANCELED')
+       SELECT i.*, m.situacao, m.observacao, m.atualizado_em, u.nome AS usuario,
+              (SELECT COALESCE(json_agg(f.id ORDER BY f.id), '[]'::json) FROM rec_imp_fotos f WHERE f.item_erp_id = i.item_erp_id) AS fotos,
+              (SELECT min(f.created_at) FROM rec_imp_fotos f WHERE f.item_erp_id = i.item_erp_id) AS primeira_foto
+         FROM itens i
+         LEFT JOIN rec_imp_itens m ON m.item_erp_id = i.item_erp_id
+         LEFT JOIN usuarios u ON u.id = m.usuario_id
+        WHERE (m.situacao IS NOT NULL OR EXISTS (SELECT 1 FROM rec_imp_fotos f WHERE f.item_erp_id = i.item_erp_id))
+          AND COALESCE(m.atualizado_em, i.data_nota::timestamptz) >= $1::date
+          AND COALESCE(m.atualizado_em, i.data_nota::timestamptz) < ($2::date + 1)
+        ORDER BY COALESCE(m.atualizado_em, i.data_nota::timestamptz) DESC
+        LIMIT 2000`, [de, ate]);
+    const extras = await query(
+      `SELECT e.id, e.nf_erp_id, n.numero, n.fornecedor, e.sku, e.descricao, e.quantidade, e.observacao, e.created_at, u.nome AS usuario
+         FROM rec_imp_extras e JOIN rec_imp_notas n ON n.nf_erp_id = e.nf_erp_id LEFT JOIN usuarios u ON u.id = e.usuario_id
+        WHERE e.created_at >= $1::date AND e.created_at < ($2::date + 1) ORDER BY e.created_at DESC`, [de, ate]);
+    res.json({ itens: r.rows, extras: extras.rows });
+  } catch (err) { next(err); }
+}

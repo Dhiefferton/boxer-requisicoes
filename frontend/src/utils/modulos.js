@@ -40,6 +40,7 @@ export const MODULOS = [
       { chave: 'wms_pulmao', base: 'wms', caminho: '/estoque-pulmao', nome: 'Estoque Pulmão', desc: 'Pallets no pulmão', icone: 'pulmao', perm: 'dash.estoque_pulmao' },
       { chave: 'wms_producao', base: 'wms', caminho: '/ordens-producao', nome: 'Ordens de produção', desc: 'Produção', icone: 'producao', perm: 'dash.ordens_producao' },
       { chave: 'wms_lote', base: 'wms', caminho: '/controle-lote', nome: 'Controle de lote', desc: 'Lotes e reconciliação', icone: 'lote', perm: 'dash.controle_lote' },
+      { chave: 'wms_conferencias_almox', base: 'wms', caminho: '/conferencias-almox', nome: 'Conferências do almoxarifado', desc: 'Fotos e divergências', icone: 'conferencia', perm: 'dash.conferencias_almox' },
       { chave: 'wms_historico', base: 'wms', caminho: '/historico', nome: 'Histórico (jornada)', desc: 'Serial e pedido', icone: 'historico', perm: 'dash.historico', basico: true },
       { chave: 'wms_relatorios', base: 'wms', caminho: '/relatorios', nome: 'Relatórios do WMS', desc: 'Relatórios e Excel', icone: 'relatorios', perm: 'dash.relatorios' },
       { chave: 'wms_colaboradores', base: 'wms', caminho: '/colaboradores', nome: 'Colaboradores do WMS', desc: 'Usuários do WMS', icone: 'usuarios', perm: 'dash.colaboradores' },

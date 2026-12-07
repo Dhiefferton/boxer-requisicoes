@@ -50,7 +50,7 @@ export const CORES_MODULO = {
   wms_painel: '#2563eb', wms_pedidos: '#4f46e5', wms_reposicao: '#d97706', wms_historico: '#64748b',
   wms_separacao: '#9333ea', wms_conferencia: '#0d9488', wms_coletor: '#475569',
   wms_envios: '#0891b2', wms_inventario: '#16a34a', wms_produtos: '#2563eb', wms_unidades: '#7c3aed', wms_entradas: '#059669',
-  wms_pulmao: '#ca8a04', wms_producao: '#ea580c', wms_lote: '#0369a1', wms_relatorios: '#0ea5e9', wms_colaboradores: '#64748b',
+  wms_pulmao: '#ca8a04', wms_producao: '#ea580c', wms_lote: '#0369a1', wms_conferencias_almox: '#0d9488', wms_relatorios: '#0ea5e9', wms_colaboradores: '#64748b',
   wms_perfis_fiscais: '#64748b', wms_perfis_separacao: '#64748b', wms_acessos: '#475569',
   frotas_painel: '#0284c7', frotas_agenda: '#7c3aed', frotas_viagens: '#059669', frotas_operacoes: '#dc2626',
   frotas_veiculos: '#2563eb', frotas_motoristas: '#0891b2', frotas_combustivel: '#ca8a04', frotas_custo: '#be185d',
