@@ -2218,7 +2218,7 @@ function sCapa(ym, areas){
     +'<p>Resultados e Indicadores de Performance Operacional</p><ul>'+areas.map(function(a){ return '<li>'+esc(a)+'</li>'; }).join('')+'</ul></div>'
     +'<div class="rr-foot"><span>www.boxersoldas.com.br</span><span>2026 · A GENTE JOGA JUNTO</span></div></section>';
 }
-function sSeparacao(ym){
+function sSeparacao(ym, parte){
   var sep = noMes('sep', ym), sx = noMes('sx', ym);
   var errSep = sep.filter(function(r){ return r.ok==='Não' || r.err; }).length, erros = errSep + sx.length, n = sep.length;
   var acc = n ? (n-erros)/n : null, mAcc = meta('sep_ac', 0.99);
@@ -2243,9 +2243,11 @@ function sSeparacao(ym){
         return '<div class="'+(vazio ? 'vazio' : '')+(atual ? ' atual' : '')+'"><em class="p">'+(vazio ? '' : pct(x[2], 1))+'</em><b>'+(vazio ? '' : n0(x[1]))+'</b>'
           + '<i style="height:'+(vazio ? '2px' : 'max(3px, calc('+(x[1]/mxInv*100).toFixed(1)+'% - 64px))')+'"></i><span>'+esc(ymCurto(x[0]).slice(0,3))+'</span></div>'; }).join('')
     + '</div></div>';
+  if (parte==='ped') return slide(cabecalho('Almoxarifado', 'Separação de pedidos', ym)+kp);
+  if (parte==='inv') return slide(cabecalho('Almoxarifado', 'Inventário', ym)+'<div class="rr-g2">'+invHtml+anoHtml+'</div>');
   return slide(cabecalho('Almoxarifado', 'Separação de pedidos / Inventário', ym)+kp+'<div class="rr-g2">'+invHtml+anoHtml+'</div>');
 }
-function sInsumos(ym){
+function sInsumos(ym, parte){
   var ins = noMes('ins', ym), ent = ins.filter(function(r){ return r.es==='Entrada'; }), sai = ins.filter(function(r){ return r.es==='Saída'; });
   var solE = grp(ent, function(r){ return r.sol; }, function(r){ return r.val; })[0];
   var topE = grp(ent, function(r){ return r.prod; }, function(r){ return r.val; }).slice(0,3).map(function(x){
@@ -2265,10 +2267,14 @@ function sInsumos(ym){
     + '<div class="rr-pills">'+setS.map(function(x, i){ return '<div style="border-color:'+cores[i]+';color:'+cores[i]+'"><b>'+pct(valS ? x[1]/valS : null)+'</b><span>'+esc(x[0])+'</span></div>'; }).join('')+'</div>');
   var tecs = caixa('Partes e Peças — Uso interno · Top colaboradores', barras(topPP.slice(0,5), null, '#1d4ed8'));
   // Partes e Peças retiradas deste slide (29/11/2026): ficam só Insumos (entrada e saída) e Importações
+  if (parte==='ent') return slide(cabecalho('Almoxarifado', 'Insumos & EPIs — Entrada', ym)+'<div class="rr-g1">'+entrada+'</div>');
+  if (parte==='sai') return slide(cabecalho('Almoxarifado', 'Insumos & EPIs — Saída', ym)+'<div class="rr-g1">'+saida+'</div>');
+  if (parte==='imp') return slide(cabecalho('Almoxarifado', 'Importações', ym)+'<div class="rr-g1">'+imp+'</div>');
+  if (parte==='pp') return slide(cabecalho('Almoxarifado', 'Partes e Peças — Uso interno', ym)+'<div class="rr-g2">'+partes+tecs+'</div>');
   return slide(cabecalho('Almoxarifado', 'Insumos & EPIs  ·  Importações', ym)
     + '<div class="rr-g2b2">'+entrada+imp+'</div><div class="rr-g1">'+saida+'</div>');
 }
-function sLogistica(ym){
+function sLogistica(ym, parte){
   var cam = noMes('cam', ym), rodo = sum(cam, function(r){ return r.rodo; }), real = sum(cam, function(r){ return r.cam; }), sav = rodo - real;
   var tr = noMes('tr', ym, 'ym'), fat = sum(tr, function(r){ return r.nf; }), fr = sum(tr, function(r){ return r.fr; }), p = fat ? fr/fat : null, m = meta('tr_pct', 0.03);
   var porTp = grp(tr, function(r){ return r.tp; }, function(r){ return r.fr; }).map(function(x){ var nf = sum(tr.filter(function(r){ return (r.tp||'N/I')===x[0]; }), function(r){ return r.nf; }); return [x[0], x[1], nf ? x[1]/nf : null]; });
@@ -2304,6 +2310,8 @@ function sLogistica(ym){
     + '</div></div>';
   var frete = caixa('Conta frete transportadoras — '+ymTxt(ym), '<div class="rr-row2">'+mini(brl(fat), 'faturamento total')+mini(brl(fr), 'total frete')+'</div>'
     + '<div class="rr-meta"><b>'+pct(p, 2)+'</b><span>% frete / nota</span><em class="'+(p!=null && p<=m ? 'ok' : 'bad')+'">'+(p!=null && p<=m ? '✓ Abaixo da meta' : '⚠ Acima da meta')+'</em><small>Meta: '+pct(m, 2)+'</small></div>'+tabela+cfMes, 'rr-frete');
+  if (parte==='cam') return slide(cabecalho('Logística', 'Caminhão Truck', ym)+'<div class="rr-g1 rr-log rr-log1">'+caminhao+'</div>');
+  if (parte==='frete') return slide(cabecalho('Logística', 'Conta Frete Transportadoras', ym)+'<div class="rr-g1 rr-log rr-log1">'+frete+'</div>');
   return slide(cabecalho('Logística', 'Caminhão Truck  ·  Conta Frete Transportadoras', ym)+'<div class="rr-g2 rr-log">'+caminhao+frete+'</div>');
 }
 function sCorreios(ym){
@@ -2356,14 +2364,25 @@ document.addEventListener('keydown', function(e){
 document.addEventListener('fullscreenchange', function(){ if (!document.fullscreenElement && st.pres){ var r = document.querySelector('.rr-root'); if (r) apresentar(r, false); } });
 
 // ---------- montar apresentação (escolher e ordenar slides) ----------
+function parte(f, p){ return function(ym){ return f(ym, p); }; }
 var MODELOS = [
-  { id:'sep', area:'Almoxarifado', nome:'Separação de Pedidos', desc:'KPIs + Pedidos por área + Inventário', fn:sSeparacao },
-  { id:'ins', area:'Almoxarifado', nome:"Insumos & EPI's · Partes e Peças · Importações", desc:'Entradas, saídas e importações + top colaboradores', fn:sInsumos },
-  { id:'log', area:'Logística', nome:'Caminhão Truck & Conta Frete Transportadoras', desc:'Custos, meta de frete e ranking de transportadoras', fn:sLogistica },
-  { id:'cor', area:'Logística', nome:'Correios', desc:'KPIs + breakdown por serviço + histórico 3 meses', fn:sCorreios }
+  // agrupados (padrão: um slide com vários blocos)
+  { id:'sep', area:'Almoxarifado', nome:'Separação de Pedidos + Inventário', desc:'KPIs da separação + inventário do mês e do ano', fn:parte(sSeparacao) },
+  { id:'ins', area:'Almoxarifado', nome:"Insumos & EPI's · Importações", desc:'Entrada, saída e importações no mesmo slide', fn:parte(sInsumos) },
+  { id:'log', area:'Logística', nome:'Caminhão Truck & Conta Frete Transportadoras', desc:'Caminhão e conta frete no mesmo slide', fn:parte(sLogistica) },
+  { id:'cor', area:'Logística', nome:'Correios', desc:'KPIs + breakdown por serviço + histórico 3 meses', fn:parte(sCorreios) },
+  // separados (um assunto por slide)
+  { id:'sep-ped', area:'Almoxarifado', sep:true, nome:'Separação de Pedidos', desc:'Qtd. pedidos, tempo, acuracidade e erros', fn:parte(sSeparacao, 'ped') },
+  { id:'sep-inv', area:'Almoxarifado', sep:true, nome:'Inventário', desc:'Contagem do mês, acerto por curva e o ano mês a mês', fn:parte(sSeparacao, 'inv') },
+  { id:'ins-ent', area:'Almoxarifado', sep:true, nome:"Insumos & EPI's — Entrada", desc:'Gasto, itens processados e top produtos', fn:parte(sInsumos, 'ent') },
+  { id:'ins-sai', area:'Almoxarifado', sep:true, nome:"Insumos & EPI's — Saída", desc:'Gasto, itens distribuídos e setores', fn:parte(sInsumos, 'sai') },
+  { id:'ins-imp', area:'Almoxarifado', sep:true, nome:'Importações', desc:'Notas, produtos, ocorrências e grupos', fn:parte(sInsumos, 'imp') },
+  { id:'ins-pp', area:'Almoxarifado', sep:true, nome:'Partes e Peças — Uso interno', desc:'Produtos, unidades e ranking de colaboradores', fn:parte(sInsumos, 'pp') },
+  { id:'log-cam', area:'Logística', sep:true, nome:'Caminhão Truck', desc:'Custo próprio x transportadora + saving mês a mês', fn:parte(sLogistica, 'cam') },
+  { id:'log-frete', area:'Logística', sep:true, nome:'Conta Frete Transportadoras', desc:'% frete/nota, ranking e mês a mês', fn:parte(sLogistica, 'frete') }
 ];
 var AREAS = ['Almoxarifado','Logística'], COR_AREA = { 'Almoxarifado':'#0e7490', 'Logística':'#1e3a8a' };
-var PADRAO = MODELOS.map(function(m){ return m.id; }), CHAVE = 'rr_slides';
+var PADRAO = ['sep','ins','log','cor'], ORDEM = ['sep','sep-ped','sep-inv','ins','ins-ent','ins-sai','ins-imp','ins-pp','log','log-cam','log-frete','cor'], CHAVE = 'rr_slides';
 function modelo(id){ for (var i=0;i<MODELOS.length;i++) if (MODELOS[i].id===id) return MODELOS[i]; return null; }
 function escolhidos(){
   if (!st.sel){ var v = null; try { v = JSON.parse(localStorage.getItem(CHAVE)); } catch(e){}
@@ -2376,9 +2395,11 @@ function montador(){
   var esquerda = AREAS.map(function(a){
     var ms = MODELOS.filter(function(m){ return m.area===a; }), n = ms.filter(function(m){ return sel.indexOf(m.id)>=0; }).length;
     return '<div class="rr-mg" style="--c:'+COR_AREA[a]+'"><div class="rr-mg-h"><span><i></i>'+esc(a)+'</span><small>'+n+'/'+ms.length+'</small></div>'
-      + ms.map(function(m){ var on = sel.indexOf(m.id)>=0;
-          return '<label class="rr-mi'+(on?' on':'')+'"><div><b>'+esc(m.nome)+'</b><span>'+esc(m.desc)+'</span></div>'
-            + '<input type="checkbox" class="rr-tg" data-id="'+m.id+'"'+(on?' checked':'')+'><em></em></label>'; }).join('') + '</div>';
+      + [[false, 'Agrupados'], [true, 'Separados']].map(function(g){
+          var lst = ms.filter(function(m){ return !!m.sep===g[0]; }); if (!lst.length) return '';
+          return '<div class="rr-msub">'+g[1]+'</div>' + lst.map(function(m){ var on = sel.indexOf(m.id)>=0;
+            return '<label class="rr-mi'+(on?' on':'')+'"><div><b>'+esc(m.nome)+'</b><span>'+esc(m.desc)+'</span></div>'
+              + '<input type="checkbox" class="rr-tg" data-id="'+m.id+'"'+(on?' checked':'')+'><em></em></label>'; }).join(''); }).join('') + '</div>';
   }).join('');
   var direita = sel.length ? sel.map(function(id, i){ var m = modelo(id);
       return '<li draggable="true" data-i="'+i+'" style="--c:'+COR_AREA[m.area]+'"><span class="rr-dr" title="Arraste para reordenar">⠿</span><b class="rr-n">'+(i+1)+'</b>'
@@ -2395,7 +2416,7 @@ function ligarMontador(wrap, root){
   var det = wrap.querySelector('.rr-mont'); det.addEventListener('toggle', function(){ st.montFechado = !det.open; });
   wrap.querySelectorAll('.rr-tg').forEach(function(c){ c.onchange = function(){ var id = c.getAttribute('data-id'), i = st.sel.indexOf(id);
     if (c.checked && i<0){ // entra na posição da ordem padrão
-      var pos = PADRAO.indexOf(id), at = 0; for (var k=0;k<st.sel.length;k++) if (PADRAO.indexOf(st.sel[k])<pos) at = k+1; st.sel.splice(at, 0, id); }
+      var pos = ORDEM.indexOf(id), at = 0; for (var k=0;k<st.sel.length;k++) if (ORDEM.indexOf(st.sel[k])<pos) at = k+1; st.sel.splice(at, 0, id); }
     else if (!c.checked && i>=0) st.sel.splice(i, 1);
     refaz(); }; });
   wrap.querySelector('.rr-pad').onclick = function(){ st.sel = PADRAO.slice(); refaz(); };
@@ -2490,6 +2511,7 @@ var css = ''
 + '.rr-ord .rr-dr{ cursor:grab; color:var(--mute) }.rr-ord .rr-n{ width:22px; height:22px; border-radius:6px; background:var(--c); color:#fff; display:grid; place-items:center; font-size:12px; flex:0 0 auto }'
 + '.rr-ord button{ background:transparent; border:0; color:var(--mute); cursor:pointer; font-size:12px; padding:4px 6px; border-radius:6px }.rr-ord button:hover{ background:var(--surface-2); color:var(--ink) }.rr-ord .rr-x{ font-size:16px }'
 + '.rr-ord li.arr{ opacity:.4 }.rr-ord li.alvo{ outline:2px solid var(--c) }.rr-ord .rr-vazio{ border:0; color:var(--mute); font-size:12.5px; justify-content:center; padding:14px }'
++ '.rr-msub{ font-size:10.5px; font-weight:800; letter-spacing:.1em; text-transform:uppercase; color:var(--mute); margin:12px 0 0 }.rr-mg-h+.rr-msub{ margin-top:0 }.rr-log1{ display:grid }'
 + 'body.rr-pres .rr-mont{ display:none }@media (max-width:1100px){ .rr-mcols{ grid-template-columns:1fr } }'
 + 'body.rr-pres .side, body.rr-pres .topbar, body.rr-pres .credit, body.rr-pres .toasts{ display:none !important }body.rr-pres .app{ grid-template-columns:1fr !important }'
 + 'body.rr-pres .content{ padding:0 !important; max-width:none !important }body.rr-pres .rr-bar0{ display:none }'
