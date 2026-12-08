@@ -206,6 +206,13 @@ export default function NecessidadePecas() {
                       <span className="font-mono text-[var(--c-destaque)] mr-2">{item.codigo}</span>
                       <span className="text-[var(--c-texto)]">{item.descricao}</span>
                       <span className="text-[var(--c-suave)]"> · Qtd: {item.quantidade}</span>
+                      {item.motivo_recusa ? (
+                        <p className="mt-0.5 text-red-400"><span className="font-semibold">Motivo:</span> {item.motivo_recusa}</p>
+                      ) : item.observacoes ? (
+                        <p className="mt-0.5 text-[var(--c-suave)]"><span className="font-semibold">Observação da revisão:</span> {item.observacoes}</p>
+                      ) : (
+                        <p className="mt-0.5 text-[var(--c-suave)] italic">Motivo não informado (recusado antes do campo existir)</p>
+                      )}
                     </div>
                     <span className="text-[var(--c-suave)] sm:shrink-0 sm:text-right">recusado em {formatarData(item.revisado_em)} por {item.revisado_por_nome || '—'}</span>
                   </div>
@@ -411,10 +418,12 @@ function CardEmAndamento({ item, podeRevisar, onAtualizar }) {
   }
 
   async function recusar() {
-    if (!confirm('Recusar esta necessidade de peça? Ela vai pra Arquivados.')) return;
+    const motivo = prompt('Por que esta necessidade de peça foi recusada?\n(o motivo aparece em Recusados)', '');
+    if (motivo == null) return;
+    if (!motivo.trim()) { alert('Informe o motivo da recusa.'); return; }
     setDecidindo(true);
     try {
-      await necessidadesPecasService.recusar(item.id);
+      await necessidadesPecasService.recusar(item.id, motivo.trim());
       onAtualizar();
     } catch (err) { alert(err.response?.data?.erro || 'Erro ao recusar.'); }
     finally { setDecidindo(false); }

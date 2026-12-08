@@ -12,7 +12,7 @@ import { query, transaction } from '../config/db.js';
 const BASE_SELECT = `
   SELECT
     n.id, n.material_id, n.quantidade, n.status,
-    n.frete_maritimo, n.frete_aereo, n.observacoes,
+    n.frete_maritimo, n.frete_aereo, n.observacoes, to_jsonb(n) ->> 'motivo_recusa' AS motivo_recusa,
     n.solicitado_em, n.revisado_em, n.aprovado_em,
     n.enviado_outro_sistema, n.enviado_em, n.relatorio_id,
     COALESCE(m.codigo, n.codigo_snapshot)       AS codigo,
@@ -113,14 +113,24 @@ export async function editarNecessidade(req, res, next) {
 
 // POST /necessidades-pecas/:id/aprovar — move Em andamento -> Aprovado
 // POST /necessidades-pecas/:id/recusar — recusa (Em andamento -> arquivado como "recusado")
+// Motivo da recusa (08/12/2026, pedido do Dhiefferton): obrigatório ao recusar e aparece em Recusados
+let motivoOk = null;
+function garantirMotivo() {
+  if (!motivoOk) motivoOk = query(`ALTER TABLE necessidades_pecas ADD COLUMN IF NOT EXISTS motivo_recusa TEXT`).catch((e) => { motivoOk = null; throw e; });
+  return motivoOk;
+}
+
 export async function recusarNecessidade(req, res, next) {
   try {
     const { id } = req.params;
     const usuarioId = req.usuario.id;
+    const motivo = String(req.body?.motivo || '').trim();
+    if (!motivo) return res.status(400).json({ erro: 'Informe o motivo da recusa.' });
+    await garantirMotivo();
     const result = await query(
-      `UPDATE necessidades_pecas SET status = 'recusado', revisado_por = $1, revisado_em = NOW()
+      `UPDATE necessidades_pecas SET status = 'recusado', revisado_por = $1, revisado_em = NOW(), motivo_recusa = $3
        WHERE id = $2 AND status = 'em_andamento' RETURNING id`,
-      [usuarioId, parseInt(id)]
+      [usuarioId, parseInt(id), motivo.slice(0, 1000)]
     );
     if (!result.rows[0]) return res.status(400).json({ erro: 'Item não encontrado ou não está mais em "Em andamento".' });
     res.json({ sucesso: true });
