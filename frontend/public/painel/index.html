@@ -2885,7 +2885,9 @@ css += '.rr-slide{ --surface:#ffffff; --surface-2:#F5F5F5; --ink:#00083b; --mute
 + '.rr-slide .rr-bar .t{ background:#F5F5F5 }'
 + '.rr-capa, body.rr-pres .rr-capa{ background:linear-gradient(135deg, #00083b 0%, #00083b 45%, #1d327b 100%) !important; border-color:#00083b }.rr-capa::before{ border-bottom:0 !important; background-color:transparent !important }'
 + '.rr-capa h1{ color:#fff; font-weight:900 }.rr-dest{ color:#25bbee }.rr-capa p{ color:rgba(255,255,255,.78) }.rr-capa li{ color:#fff }.rr-capa li::before{ color:#25bbee !important }.rr-capa .rr-foot{ color:rgba(255,255,255,.6) }'
-+ '.rr-tag{ background:#25bbee !important; color:#00083b !important }';
++ '.rr-tag{ background:#25bbee !important; color:#00083b !important }'
++ '.rr-cor .rr-tb td{ white-space:nowrap }.rr-cor .rr-tb td:first-child{ white-space:normal }body.rr-pres .rr-cor .rr-tb td{ padding:.7vh .5vw }body.rr-pres .rr-cor .rr-tb th{ padding:.8vh .5vw }'
++ 'body.rr-pres .rr-slide:has(.rr-cor) .rr-body{ padding-bottom:6vh; gap:1.6vh }body.rr-pres .rr-totais{ position:relative; z-index:1; background:#fff }';
 document.head.appendChild(h('style', { text:css }));
 })();
 
