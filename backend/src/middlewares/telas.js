@@ -135,6 +135,8 @@ export const BOTOES = [
   // Necessidade de Peças
   { chave: 'nec_revisar',       tela: 'necessidade_pecas', rotas: [[null, /^\/necessidades-pecas\/relatorios(\/\d+)?$/],
     ['POST', /^\/necessidades-pecas\/\d+\/(iniciar-revisao|aprovar|recusar|enviar)$/], ['PATCH', /^\/necessidades-pecas\/\d+$/]] },
+  // 08/12/2026: coluna Acompanhamento Comex - o Comex marca se já pediu a peça ao fornecedor
+  { chave: 'nec_comex',         tela: 'necessidade_pecas', rotas: [['POST', /^\/necessidades-pecas\/\d+\/comex$/]] },
 ];
 const CHAVES_BOTOES = new Set(BOTOES.map(b => b.chave));
 

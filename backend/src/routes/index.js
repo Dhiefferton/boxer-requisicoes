@@ -34,7 +34,7 @@ import {
 } from '../controllers/comprasController.js';
 import {
   listarNecessidades, criarNecessidade, iniciarRevisao, editarNecessidade,
-  aprovarNecessidade, recusarNecessidade, enviarOutroSistema, cancelarNecessidade,
+  aprovarNecessidade, recusarNecessidade, enviarOutroSistema, marcarComex, cancelarNecessidade,
   gerarRelatorio, listarRelatorios, detalharRelatorio
 } from '../controllers/necessidadesPecasController.js';
 import {
@@ -277,6 +277,7 @@ router.patch('/necessidades-pecas/:id',             autenticar, exigirPerfil('ad
 router.post('/necessidades-pecas/:id/aprovar',      autenticar, exigirPerfil('admin'), aprovarNecessidade);
 router.post('/necessidades-pecas/:id/recusar',      autenticar, exigirPerfil('admin'), recusarNecessidade);
 router.post('/necessidades-pecas/:id/enviar',       autenticar, exigirPerfil('admin'), enviarOutroSistema);
+router.post('/necessidades-pecas/:id/comex',        autenticar, exigirPerfil('admin'), marcarComex);
 
 // Inventário — admin, operador e colaboradores liberados (contagem, igual ao operador)
 // Manter igual a frontend/src/utils/acessoInventario.js

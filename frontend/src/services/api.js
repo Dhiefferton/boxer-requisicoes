@@ -55,6 +55,7 @@ export const necessidadesPecasService = {
   editar:         (id, dados)        => api.patch(`/necessidades-pecas/${id}`, dados),
   aprovar:        (id, quantidade)   => api.post(`/necessidades-pecas/${id}/aprovar`, { quantidade }),
   recusar:        (id, motivo)       => api.post(`/necessidades-pecas/${id}/recusar`, { motivo }),
+  comex:          (id, solicitado, obs) => api.post(`/necessidades-pecas/${id}/comex`, { solicitado, obs }),
   enviar:         (id)               => api.post(`/necessidades-pecas/${id}/enviar`),
   cancelar:       (id)               => api.post(`/necessidades-pecas/${id}/cancelar`),
   gerarRelatorio:   ()               => api.post('/necessidades-pecas/relatorios'),

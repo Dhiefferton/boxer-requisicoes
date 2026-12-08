@@ -13,6 +13,8 @@ const BASE_SELECT = `
   SELECT
     n.id, n.material_id, n.quantidade, n.status,
     n.frete_maritimo, n.frete_aereo, n.observacoes, to_jsonb(n) ->> 'motivo_recusa' AS motivo_recusa,
+    to_jsonb(n) ->> 'comex_em' AS comex_em, to_jsonb(n) ->> 'comex_solicitado_em' AS comex_solicitado_em,
+    to_jsonb(n) ->> 'comex_por' AS comex_por, to_jsonb(n) ->> 'comex_obs' AS comex_obs,
     n.solicitado_em, n.revisado_em, n.aprovado_em,
     n.enviado_outro_sistema, n.enviado_em, n.relatorio_id,
     COALESCE(m.codigo, n.codigo_snapshot)       AS codigo,
@@ -33,8 +35,34 @@ const criarSchema = z.object({
 });
 
 // GET /necessidades-pecas — lista tudo (não arquiva cancelado, mas o front separa por status)
+// Colunas da coluna Acompanhamento Comex (08/12/2026). Só amplia a tabela; a regra de status
+// (se houver CHECK) também passa a aceitar 'comex'.
+let comexOk = null;
+function garantirComex() {
+  if (!comexOk) {
+    comexOk = (async () => {
+      await query(`ALTER TABLE necessidades_pecas ADD COLUMN IF NOT EXISTS comex_em TIMESTAMPTZ,
+                                                ADD COLUMN IF NOT EXISTS comex_solicitado_em TIMESTAMPTZ,
+                                                ADD COLUMN IF NOT EXISTS comex_por TEXT,
+                                                ADD COLUMN IF NOT EXISTS comex_obs TEXT`);
+      const ck = await query(`SELECT conname, pg_get_constraintdef(oid) AS def FROM pg_constraint
+                               WHERE conrelid = 'necessidades_pecas'::regclass AND contype = 'c' AND pg_get_constraintdef(oid) ILIKE '%status%'`);
+      for (const c of ck.rows) {
+        if (/'comex'/.test(c.def)) continue;
+        const valores = [...c.def.matchAll(/'([a-z_]+)'/g)].map(m => m[1]);
+        if (!valores.length) continue;
+        const lista = [...new Set([...valores, 'comex'])].map(v => `'${v}'`).join(', ');
+        await query(`ALTER TABLE necessidades_pecas DROP CONSTRAINT "${c.conname}"`);
+        await query(`ALTER TABLE necessidades_pecas ADD CONSTRAINT "${c.conname}" CHECK (status IN (${lista}))`);
+      }
+    })().catch((e) => { comexOk = null; throw e; });
+  }
+  return comexOk;
+}
+
 export async function listarNecessidades(req, res, next) {
   try {
+    await garantirComex().catch((e) => console.error('⚠️ necessidades comex:', e.message));
     const result = await query(`${BASE_SELECT} WHERE n.status != 'cancelado' ORDER BY n.created_at DESC`);
     res.json({ necessidades: result.rows });
   } catch (err) { next(err); }
@@ -55,6 +83,22 @@ export async function criarNecessidade(req, res, next) {
       return res.status(404).json({ erro: `Código "${dados.codigo}" não encontrado no catálogo.` });
     }
     const m = material.rows[0];
+
+    // 08/12/2026: o mesmo item não pode ser pedido duas vezes no mesmo mês (cancelado não conta)
+    const jaNoMes = await query(
+      `SELECT n.id, n.status, n.solicitado_em, u.nome AS por
+         FROM necessidades_pecas n LEFT JOIN usuarios u ON u.id = n.solicitado_por
+        WHERE n.material_id = $1 AND n.status != 'cancelado'
+          AND date_trunc('month', n.solicitado_em AT TIME ZONE 'America/Sao_Paulo') = date_trunc('month', NOW() AT TIME ZONE 'America/Sao_Paulo')
+        ORDER BY n.solicitado_em DESC LIMIT 1`,
+      [m.id]
+    );
+    if (jaNoMes.rows[0]) {
+      const j = jaNoMes.rows[0];
+      const quando = new Date(j.solicitado_em).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+      const ROT = { solicitado: 'Solicitado', em_andamento: 'Em andamento', aprovado: 'Aprovado', comex: 'Acompanhamento Comex', relatorio: 'Relatório', recusado: 'Recusado' };
+      return res.status(409).json({ erro: `O item ${m.codigo} já foi solicitado este mês (${quando}${j.por ? ` por ${j.por}` : ''} · ${ROT[j.status] || j.status}). Só dá para pedir de novo no mês que vem.` });
+    }
 
     const result = await query(
       `INSERT INTO necessidades_pecas (material_id, quantidade, codigo_snapshot, descricao_snapshot, solicitado_por)
@@ -194,10 +238,10 @@ export async function cancelarNecessidade(req, res, next) {
   try {
     const { id } = req.params;
     const result = await query(
-      `UPDATE necessidades_pecas SET status = 'cancelado' WHERE id = $1 AND status != 'aprovado' RETURNING id`,
+      `UPDATE necessidades_pecas SET status = 'cancelado' WHERE id = $1 AND status IN ('solicitado', 'em_andamento') RETURNING id`,
       [parseInt(id)]
     );
-    if (!result.rows[0]) return res.status(400).json({ erro: 'Item já aprovado não pode ser cancelado.' });
+    if (!result.rows[0]) return res.status(400).json({ erro: 'Item já aprovado (ou no Comex) não pode ser cancelado.' });
     res.json({ sucesso: true });
   } catch (err) { next(err); }
 }
@@ -210,6 +254,7 @@ export async function cancelarNecessidade(req, res, next) {
 // e arquiva esses itens (status 'relatorio'), pra não entrarem no próximo.
 export async function gerarRelatorio(req, res, next) {
   try {
+    await garantirComex();
     const usuarioId = req.usuario.id;
     const relatorioId = await transaction(async (client) => {
       const pendentes = await client.query(
@@ -221,8 +266,9 @@ export async function gerarRelatorio(req, res, next) {
         [usuarioId, pendentes.rows.length]
       );
       const id = rel.rows[0].id;
+      // 08/12/2026: em vez de arquivar, o card vai para a coluna Acompanhamento Comex
       await client.query(
-        `UPDATE necessidades_pecas SET status = 'relatorio', relatorio_id = $1
+        `UPDATE necessidades_pecas SET status = 'comex', relatorio_id = $1, comex_em = NOW()
           WHERE id = ANY($2::int[])`,
         [id, pendentes.rows.map(r => r.id)]
       );
@@ -265,5 +311,25 @@ export async function detalharRelatorio(req, res, next) {
     const dados = await dadosRelatorio(parseInt(req.params.id));
     if (!dados) return res.status(404).json({ erro: 'Relatório não encontrado.' });
     res.json(dados);
+  } catch (err) { next(err); }
+}
+
+// POST /necessidades-pecas/:id/comex  { solicitado: true|false, obs }
+// O Comex informa se a peça já foi pedida ao fornecedor (botão "nec_comex").
+export async function marcarComex(req, res, next) {
+  try {
+    await garantirComex();
+    const solicitado = req.body?.solicitado !== false;
+    const obs = String(req.body?.obs || '').trim().slice(0, 1000) || null;
+    const r = await query(
+      `UPDATE necessidades_pecas
+          SET comex_solicitado_em = CASE WHEN $2 THEN NOW() END,
+              comex_por = CASE WHEN $2 THEN $3 END,
+              comex_obs = $4
+        WHERE id = $1 AND status = 'comex' RETURNING id`,
+      [parseInt(req.params.id), solicitado, req.usuario?.nome || null, obs]
+    );
+    if (!r.rows[0]) return res.status(400).json({ erro: 'Item não encontrado ou não está em Acompanhamento Comex.' });
+    res.json({ sucesso: true });
   } catch (err) { next(err); }
 }

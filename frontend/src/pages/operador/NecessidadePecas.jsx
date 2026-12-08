@@ -51,6 +51,7 @@ export default function NecessidadePecas() {
   // são restritas a admin.
   const { usuario } = useAuth();
   const podeRevisar = temBotao(usuario, 'nec_revisar');
+  const podeComex = temBotao(usuario, 'nec_comex');
 
   const [itens,       setItens]       = useState([]);
   const [loading,     setLoading]     = useState(true);
@@ -72,7 +73,7 @@ export default function NecessidadePecas() {
   }
 
   async function gerarRelatorio() {
-    if (!confirm(`Gerar relatório com os ${aprovados.length} item(ns) aprovado(s)?\n\nDepois de gerado, eles saem da coluna Aprovado e ficam arquivados no histórico de relatórios.`)) return;
+    if (!confirm(`Enviar ao Comex os ${aprovados.length} item(ns) aprovado(s)?\n\nA planilha é gerada como antes (fica no histórico de relatórios) e os cards vão para a coluna Acompanhamento Comex.`)) return;
     setGerando(true);
     try {
       const { data } = await necessidadesPecasService.gerarRelatorio();
@@ -97,6 +98,11 @@ export default function NecessidadePecas() {
   const emAndamento  = itens.filter(i => i.status === 'em_andamento');
   const aprovados    = itens.filter(i => i.status === 'aprovado');
   const recusados    = itens.filter(i => i.status === 'recusado');
+  // Acompanhamento Comex: pendentes primeiro; os já pedidos ao fornecedor somem da coluna depois de 30 dias
+  const limiteComex  = Date.now() - 30 * 24 * 3600 * 1000;
+  const noComex      = itens.filter(i => i.status === 'comex' && (!i.comex_solicitado_em || new Date(i.comex_solicitado_em).getTime() >= limiteComex))
+    .sort((a, b) => (a.comex_solicitado_em ? 1 : 0) - (b.comex_solicitado_em ? 1 : 0) || new Date(a.comex_em || 0) - new Date(b.comex_em || 0));
+  const comexPendentes = noComex.filter(i => !i.comex_solicitado_em).length;
   const ativas       = solicitados.length + emAndamento.length + aprovados.length;
 
   return (
@@ -116,11 +122,12 @@ export default function NecessidadePecas() {
       </div>
 
       {/* ── Cards de resumo ──────────────────────────────── */}
-      <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
+      <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
         {[
           { label: 'Solicitados',   total: solicitados.length },
           { label: 'Em andamento',  total: emAndamento.length },
           { label: 'Aprovados',     total: aprovados.length },
+          { label: 'Comex (a pedir)', total: comexPendentes },
           { label: 'Relatórios',    total: relatorios.length },
           { label: 'Recusados',     total: recusados.length },
         ].map(({ label, total }) => (
@@ -136,7 +143,7 @@ export default function NecessidadePecas() {
       {loading ? (
         <div className="flex justify-center py-16"><Spinner className="text-[var(--c-destaque)]" /></div>
       ) : (
-        <div className="grid lg:grid-cols-3 gap-4">
+        <div className="grid lg:grid-cols-2 xl:grid-cols-4 gap-4">
           <Coluna titulo="Solicitados" cor="border-blue-500/40" badge="bg-blue-500/15 text-blue-400" itens={solicitados}
             vazio="Nenhuma solicitação aberta.">
             {solicitados.map(item => (
@@ -158,11 +165,18 @@ export default function NecessidadePecas() {
                 className="w-full flex items-center justify-center gap-1.5 text-xs font-semibold py-2 rounded-lg bg-green-500/15 text-green-400 hover:bg-green-500/25 disabled:opacity-40">
                 {gerando
                   ? <><RefreshCw size={13} className="animate-spin" /> Gerando relatório...</>
-                  : <><FileDown size={13} /> Gerar relatório ({aprovados.length})</>}
+                  : <><FileDown size={13} /> Enviar ao Comex e gerar planilha ({aprovados.length})</>}
               </button>
             )}>
             {aprovados.map(item => (
               <CardAprovado key={item.id} item={item} />
+            ))}
+          </Coluna>
+
+          <Coluna titulo="Acompanhamento Comex" cor="border-indigo-500/40" badge="bg-indigo-500/15 text-indigo-400" itens={noComex}
+            vazio="Nada no Comex. Os aprovados chegam aqui ao gerar a planilha.">
+            {noComex.map(item => (
+              <CardComex key={item.id} item={item} podeComex={podeComex} onAtualizar={carregar} />
             ))}
           </Coluna>
         </div>
@@ -494,6 +508,58 @@ function CardAprovado({ item }) {
         {item.frete_maritimo && <span className="flex items-center gap-1"><Ship size={12} /> Marítimo</span>}
         {item.frete_aereo && <span className="flex items-center gap-1"><Plane size={12} /> Aéreo</span>}
       </div>
+    </div>
+  );
+}
+
+// Card — Acompanhamento Comex (08/12/2026): o Comex informa se já pediu a peça ao fornecedor
+function CardComex({ item, podeComex, onAtualizar }) {
+  const [salvando, setSalvando] = useState(false);
+  const pedido = !!item.comex_solicitado_em;
+  async function marcar(solicitado) {
+    let obs = item.comex_obs || '';
+    if (solicitado) {
+      const r = prompt('Peça solicitada ao fornecedor.\nObservação (opcional): fornecedor, nº do pedido, previsão de chegada...', obs);
+      if (r == null) return;
+      obs = r;
+    } else if (!confirm('Desmarcar "solicitado ao fornecedor"?')) return;
+    setSalvando(true);
+    try {
+      await necessidadesPecasService.comex(item.id, solicitado, obs);
+      onAtualizar();
+    } catch (err) { alert(err.response?.data?.erro || 'Erro ao salvar.'); }
+    finally { setSalvando(false); }
+  }
+  return (
+    <div className={`p-3 rounded-xl border bg-[var(--c-superficie)] space-y-2 ${pedido ? 'border-green-500/30' : 'border-indigo-500/30'}`}>
+      <CabecalhoCard item={item} />
+      <div className="flex flex-wrap gap-2 text-[11px] text-[var(--c-suave)]">
+        {item.frete_maritimo && <span className="flex items-center gap-1"><Ship size={12} /> Marítimo</span>}
+        {item.frete_aereo && <span className="flex items-center gap-1"><Plane size={12} /> Aéreo</span>}
+        {item.relatorio_id && <span>Planilha #{item.relatorio_id}</span>}
+        {item.comex_em && <span>no Comex desde {formatarData(item.comex_em)}</span>}
+      </div>
+      {pedido ? (
+        <div className="text-[11px] rounded-lg bg-green-500/10 text-green-500 px-2.5 py-1.5">
+          <p className="font-semibold">✓ Solicitado ao fornecedor em {formatarData(item.comex_solicitado_em)}{item.comex_por ? ` por ${item.comex_por}` : ''}</p>
+          {item.comex_obs && <p className="text-[var(--c-texto)] mt-0.5">{item.comex_obs}</p>}
+        </div>
+      ) : (
+        <p className="text-[11px] font-semibold text-indigo-400">Aguardando o Comex pedir ao fornecedor</p>
+      )}
+      {podeComex && (
+        pedido ? (
+          <button onClick={() => marcar(false)} disabled={salvando}
+            className="w-full text-[11px] py-1.5 rounded-lg border border-[var(--c-borda)] text-[var(--c-suave)] hover:text-[var(--c-texto)] disabled:opacity-40">
+            Desmarcar
+          </button>
+        ) : (
+          <button onClick={() => marcar(true)} disabled={salvando}
+            className="w-full flex items-center justify-center gap-1.5 text-xs font-semibold py-1.5 rounded-lg bg-indigo-500/15 text-indigo-400 hover:bg-indigo-500/25 disabled:opacity-40">
+            <Check size={13} /> {salvando ? 'Salvando...' : 'Já solicitado ao fornecedor'}
+          </button>
+        )
+      )}
     </div>
   );
 }

@@ -118,6 +118,7 @@ export const BOTOES = [
   { chave: 'inv_cancelar',      tela: 'inventario', nome: 'Cancelar inventário' },
   { chave: 'inv_marketplace',   tela: 'inventario', nome: 'Gerar relatório de reposição (Marketplace)' },
   { chave: 'nec_revisar',       tela: 'necessidade_pecas', nome: 'Revisar, aprovar, recusar e relatórios' },
+  { chave: 'nec_comex',         tela: 'necessidade_pecas', nome: 'Acompanhamento Comex (marcar pedido ao fornecedor)' },
 ];
 /** Padrão do botão (sem escolha no cadastro). */
 export function botaoPadrao(usuario, chave) {
