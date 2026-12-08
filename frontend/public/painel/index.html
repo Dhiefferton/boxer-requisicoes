@@ -2682,6 +2682,56 @@ document.addEventListener('keydown', function(e){
 });
 document.addEventListener('fullscreenchange', function(){ if (!document.fullscreenElement && st.pres){ var r = document.querySelector('.rr-root'); if (r) apresentar(r, false); } });
 
+// ---------- exportar em PowerPoint (08/12/2026, pedido do Dhiefferton) ----------
+// Cada slide é desenhado como no modo apresentação (16:9) e vira uma imagem em tela
+// cheia num .pptx. Bibliotecas servidas pelo próprio painel (vendor/), carregadas só no clique.
+function carregarScript(src){
+  return new Promise(function(ok, falha){
+    if (document.querySelector('script[data-src="'+src+'"]')) return ok();
+    var s = document.createElement('script'); s.src = src; s.setAttribute('data-src', src);
+    s.onload = function(){ ok(); }; s.onerror = function(){ falha(new Error('não carregou '+src)); };
+    document.head.appendChild(s);
+  });
+}
+function esperar(ms){ return new Promise(function(ok){ setTimeout(ok, ms); }); }
+function exportarPptx(wrap, btn){
+  if (btn.disabled) return;
+  var rot = btn.textContent; btn.disabled = true; btn.textContent = 'Gerando…';
+  var aviso = h('div', { class:'rr-exp-aviso', text:'Gerando o PowerPoint…' });
+  var slides = [].slice.call(wrap.querySelectorAll('.rr-slide'));
+  var W = window.innerWidth, H = Math.round(W * 9 / 16), rolagem = window.scrollY;
+  return Promise.all([carregarScript('/painel/vendor/html-to-image.js'), carregarScript('/painel/vendor/pptxgen.bundle.js')]).then(async function(){
+    document.body.appendChild(aviso);
+    document.body.classList.add('rr-pres', 'rr-exp');
+    window.scrollTo(0, 0);
+    var pptx = new window.PptxGenJS();
+    pptx.layout = 'LAYOUT_WIDE'; pptx.author = 'Boxer Soldas'; pptx.title = 'Reunião de resultados — '+ymTxt(st.ym);
+    for (var i = 0; i < slides.length; i++){
+      aviso.textContent = 'Gerando o PowerPoint… slide '+(i+1)+' de '+slides.length;
+      slides.forEach(function(s){ s.classList.remove('on'); s.style.width = ''; s.style.height = ''; });
+      var sl = slides[i]; sl.classList.add('on'); sl.style.width = W+'px'; sl.style.height = H+'px';
+      await esperar(120);
+      // html-to-image: o próprio navegador desenha o slide (aceita todo o CSS do painel)
+      var png = await window.htmlToImage.toPng(sl, { pixelRatio: Math.max(1, 1920 / W), backgroundColor:'#ffffff', width:W, height:H, cacheBust:false });
+      pptx.addSlide().addImage({ data: png, x:0, y:0, w:13.333, h:7.5 });
+    }
+    var nome = 'Reunião de resultados - '+ymTxt(st.ym).replace(/\s*\/\s*/g, ' ')+'.pptx';
+    var blob = await pptx.write({ outputType:'blob' });
+    var url = URL.createObjectURL(blob), a = document.createElement('a');
+    a.href = url; a.download = nome; document.body.appendChild(a); a.click();
+    setTimeout(function(){ URL.revokeObjectURL(url); if (a.parentNode) a.parentNode.removeChild(a); }, 4000);
+  }).catch(function(e){
+    alert('Não consegui gerar o PowerPoint: '+(e && e.message || e));
+  }).then(function(){
+    slides.forEach(function(s){ s.style.width = ''; s.style.height = ''; });
+    document.body.classList.remove('rr-exp');
+    if (!st.pres) document.body.classList.remove('rr-pres');
+    if (aviso.parentNode) aviso.parentNode.removeChild(aviso);
+    if (st.pres) mostrar(wrap); else window.scrollTo(0, rolagem);
+    btn.disabled = false; btn.textContent = rot;
+  });
+}
+
 // ---------- montar apresentação (escolher e ordenar slides) ----------
 function parte(f, p){ return function(ym){ return f(ym, p); }; }
 var MODELOS = [
@@ -2770,7 +2820,7 @@ APP.reuniao = function(root){
   var lista = escolhidos().map(modelo), areas = [];
   lista.forEach(function(m){ if (areas.indexOf(m.area)<0) areas.push(m.area); });
   wrap.innerHTML = '<div class="rr-bar0 noprint"><div><h2>Reunião de resultados</h2><p>Almoxarifado e Logística — mesmo formato da apresentação para a diretoria.</p></div>'
-    + '<label>Mês '+sel+'</label><button class="btn primary rr-go">▶ Apresentar</button></div>'
+    + '<label>Mês '+sel+'</label><button class="btn rr-ppt" title="Baixar os slides escolhidos em PowerPoint (.pptx)">⬇ PowerPoint</button><button class="btn primary rr-go">▶ Apresentar</button></div>'
     + montador()
     + sCapa(st.ym, areas) + lista.map(function(m){ return m.fn(st.ym); }).join('') + sFim()
     + '<div class="rr-pbar"><button class="rr-prev">◀</button><span></span><button class="rr-next">▶</button><button class="rr-sair">Sair (Esc)</button></div>';
@@ -2778,6 +2828,7 @@ APP.reuniao = function(root){
   ligarMontador(wrap, root);
   wrap.querySelector('.rr-sel').onchange = function(){ st.ym = this.value; APP.reuniao(root); };
   wrap.querySelector('.rr-go').onclick = function(){ apresentar(wrap, true); };
+  wrap.querySelector('.rr-ppt').onclick = function(){ exportarPptx(wrap, this); };
   wrap.querySelector('.rr-prev').onclick = function(){ st.idx--; mostrar(wrap); };
   wrap.querySelector('.rr-next').onclick = function(){ st.idx++; mostrar(wrap); };
   wrap.querySelector('.rr-sair').onclick = function(){ apresentar(wrap, false); };
@@ -2866,7 +2917,8 @@ var css = ''
 + 'body.rr-pres .rr-pbar{ display:flex; position:fixed; right:18px; top:16px; z-index:50; gap:6px; align-items:center; background:rgba(15,23,42,.85); color:#fff; border-radius:999px; padding:6px 8px; font-size:12px }'
 + '.rr-pbar button{ background:transparent; border:0; color:#fff; cursor:pointer; padding:4px 10px; font-size:13px; border-radius:999px }.rr-pbar button:hover{ background:rgba(255,255,255,.15) }'
 + '@media (max-width:1100px){ .rr-g2,.rr-g3,.rr-g2b,.rr-g2b2,.rr-g2c{ grid-template-columns:1fr } .rr-k4{ grid-template-columns:repeat(2, minmax(0,1fr)) !important } }'
-+ '@media print{ .rr-bar0,.rr-pbar{ display:none } .rr-slide{ break-after:page; border:0 } }';
++ '@media print{ .rr-bar0,.rr-pbar{ display:none } .rr-slide{ break-after:page; border:0 } }'
++ '.rr-exp-aviso{ position:fixed; inset:0; z-index:99999; background:rgba(0,8,59,.92); color:#fff; display:flex; align-items:center; justify-content:center; font:700 20px Inter, system-ui, sans-serif }body.rr-exp .rr-pbar{ display:none !important }';
 // Identidade visual Boxer na Reunião de resultados (08/12/2026) - skill boxer-design:
 // azul #1d327b / escuro #00083b / vibrante #0005e1 / claro #25bbee / vermelho #e30613, Inter, logo oficial.
 css += '.rr-slide{ --surface:#ffffff; --surface-2:#F5F5F5; --ink:#00083b; --mute:#5b6478; --line:#e3e7ef; --line-2:#d3d9e4; --accent:#1d327b; background:#fff; color:#333333; border-color:#e3e7ef; box-shadow:0 2px 12px rgba(0,8,59,.10) }'
