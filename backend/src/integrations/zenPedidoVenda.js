@@ -30,7 +30,7 @@ const CFG = {
   company:                Number(process.env.ZEN_PV_COMPANY_ID         || 1009),  // TEKSP
   saleProfile:            Number(process.env.ZEN_PV_SALE_PROFILE_ID    || 1001),  // DEFAULT — Venda padrão
   fiscalProfileOperation: Number(process.env.ZEN_PV_FISCAL_OP_ID       || 1061),  // Venda
-  salesperson:            Number(process.env.ZEN_PV_SALESPERSON_ID     || 62770), // Daiani
+  salesperson:            Number(process.env.ZEN_PV_SALESPERSON_ID     || 64131), // Lawany Andrade Rosa (antes 62770 Daiani; troca em 08/12/2026)
   ufEmpresa:              process.env.ZEN_PV_UF_EMPRESA || 'SP',                  // TEKSP
   cfopDentroEstado:       Number(process.env.ZEN_PV_CFOP_INTERNO_ID    || 1260),  // 5.102
   cfopForaEstado:         Number(process.env.ZEN_PV_CFOP_INTERESTADUAL_ID || 1401), // 6.102
