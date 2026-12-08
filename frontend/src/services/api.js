@@ -82,6 +82,7 @@ export const pedidosOrcamentoService = {
   adicionarPecas:   (id)         => api.post(`/pedidos-orcamento/${id}/adicionar-pecas`, {}, { timeout: 120000 }),
   alterarFormaPagamento: (id)    => api.post(`/pedidos-orcamento/${id}/alterar-forma-pagamento`, {}, { timeout: 120000 }),
   descontoZen:           (id, valor) => api.post(`/pedidos-orcamento/${id}/desconto-zen`, { valor }, { timeout: 120000 }),
+  finalizarSeparacaoZen: (id)    => api.post(`/pedidos-orcamento/${id}/finalizar-separacao-zen`, {}, { timeout: 120000 }),
   atualizarItensZen: (id)        => api.post(`/pedidos-orcamento/${id}/atualizar-itens-zen`, {}, { timeout: 120000 }),
   sincronizarPipefy: ()          => api.post('/pedidos-orcamento/sincronizar-pipefy', {}, { timeout: 120000 }),
   importarEntrada:  ()           => api.post('/pedidos-orcamento/importar-entrada', {}, { timeout: 120000 }),

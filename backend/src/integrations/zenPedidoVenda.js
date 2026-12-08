@@ -669,16 +669,27 @@ async function reabrirPedidoZen(saleId, venda) {
     if (reservaId) {
       const reserva = await zen('GET', `/material/reservation/${reservaId}`);
       const romaneio = ordem?.outgoingList?.id ? await zen('GET', `/material/outgoingList/${ordem.outgoingList.id}`) : null;
-      const linhas = (await zen('GET', `/material/stock?q=${q(`reservation.id==${reservaId}`)}&max=1000`)) || [];
-      antes = {
-        reservaStatus: reserva?.status || null,
-        romaneioStatus: romaneio?.status || null,
-        linhas: linhas.map(l => ({
-          id: l.id, qtd: Number(l.quantity) || 0, sku: l.productPacking?.product?.code || l.productPacking?.code,
-          serial: l.serial?.id && Number(l.serial.id) !== 0 && l.serial.code && l.serial.code !== '-' ? l.serial.code : null,
-          endereco: l.address?.code || null,
-        })).filter(l => l.sku && l.qtd > 0),
-      };
+      const paraLinha = (l) => ({
+        id: l.id, qtd: Number(l.quantity) || 0, sku: l.productPacking?.product?.code || l.productPacking?.code,
+        serial: l.serial?.id && Number(l.serial.id) !== 0 && l.serial.code && l.serial.code !== '-' ? l.serial.code : null,
+        endereco: l.address?.code || null,
+      });
+      let linhas = ((await zen('GET', `/material/stock?q=${q(`reservation.id==${reservaId}`)}&max=1000`)) || []).map(paraLinha).filter(l => l.sku && l.qtd > 0);
+      let fonte = 'reserva';
+      // 08/12/2026: pedido #60086 - a reserva finalizada não devolveu linhas e a ordem nova ficou sem
+      // separação. Tenta pelo romaneio e, se nada, pelas peças do pedido (qualquer estoque livre do SKU).
+      if (!linhas.length && romaneio?.id) {
+        try {
+          linhas = ((await zen('GET', `/material/stock?q=${q(`outgoingList.id==${romaneio.id}`)}&max=1000`)) || []).map(paraLinha).filter(l => l.sku && l.qtd > 0);
+          fonte = 'romaneio';
+        } catch { linhas = []; }
+      }
+      const separada = reserva?.status === 'FINISHED' || ['PICKED', 'PACKED'].includes(romaneio?.status);
+      if (!linhas.length && separada) {
+        linhas = await linhasDasPecasDoPedido(saleId);
+        fonte = 'pecas_do_pedido';
+      }
+      antes = { reservaStatus: reserva?.status || null, romaneioStatus: romaneio?.status || null, linhas, fonte, separada };
     }
   }
   let ordemCancelada = null;
@@ -701,13 +712,53 @@ async function reabrirPedidoZen(saleId, venda) {
   return { venda, antes, ordemCancelada };
 }
 
+// Peças do pedido como "linhas" para refazer a separação sem foto da reserva: SKU e quantidade,
+// sem serial/endereço (refazerSeparacao pega estoque livre do SKU).
+async function linhasDasPecasDoPedido(saleId) {
+  const itens = (await zen('GET', `/sale/saleItem?q=${q(`sale.id==${saleId}`)}&max=200`)) || [];
+  const porSku = {};
+  for (const it of itens) {
+    const sku = String(it.productPacking?.product?.code || it.productPacking?.code || '').trim();
+    if (sku) porSku[sku] = (porSku[sku] || 0) + (Number(it.quantity) || 0);
+  }
+  return Object.entries(porSku).filter(([, n]) => n > 0).map(([sku, qtd]) => ({ id: null, qtd, sku, serial: null, endereco: null }));
+}
+
+// Refaz/finaliza a separação da ordem ATUAL do pedido pelas peças do pedido (botão do card,
+// 08/12/2026): aloca estoque livre de cada SKU na reserva da ordem e finaliza a reserva.
+export async function finalizarSeparacaoPeloPedidoZen(pedido) {
+  const saleId = pedido.zen_pedido_id;
+  if (!saleId) throw new Error('Pedido sem pedido de venda no Zen.');
+  const venda = await zen('GET', `/sale/sale/${saleId}`);
+  const ordemId = venda.pickingOrder?.id;
+  if (!ordemId) throw new Error(`Pedido ${saleId} está sem ordem de separação no Zen.`);
+  const ordem = await zen('GET', `/material/pickingOrder/${ordemId}`);
+  const reserva = ordem?.reservation?.id ? await zen('GET', `/material/reservation/${ordem.reservation.id}`) : null;
+  if (reserva?.status === 'FINISHED') return { ordemSeparacaoId: ordemId, jaFinalizada: true, alocadas: 0, faltas: [], finalizada: true };
+  const linhas = await linhasDasPecasDoPedido(saleId);
+  if (!linhas.length) throw new Error(`Pedido ${saleId} está sem peças no Zen.`);
+  // O que já está alocado nessa reserva não é alocado de novo
+  if (reserva?.id) {
+    const ja = ((await zen('GET', `/material/stock?q=${q(`reservation.id==${reserva.id}`)}&max=1000`)) || []);
+    for (const l of linhas) {
+      const n = ja.filter(x => String(x.productPacking?.product?.code || x.productPacking?.code) === l.sku).reduce((t, x) => t + (Number(x.quantity) || 0), 0);
+      l.qtd = Math.max(0, l.qtd - n);
+    }
+  }
+  const r = await refazerSeparacao(ordemId, { reservaStatus: 'FINISHED', romaneioStatus: null, linhas: linhas.filter(l => l.qtd > 0), fonte: 'pecas_do_pedido' });
+  return { ordemSeparacaoId: ordemId, ...r };
+}
+
 // Prepara, aprova, gera a nova ordem e devolve a separação para o mesmo ponto (sem rebipar no WMS).
 async function fecharPedidoZen(pedido, antes) {
   const novo = await criarPedidoVendaZen(pedido);
   let refeito = null;
   if (antes && antes.linhas.length && novo.ordemSeparacaoId) {
-    try { refeito = await refazerSeparacao(novo.ordemSeparacaoId, antes); }
-    catch (err) { refeito = { erro: err.message }; }
+    try { refeito = { ...(await refazerSeparacao(novo.ordemSeparacaoId, antes)), fonte: antes.fonte || null }; }
+    catch (err) { refeito = { erro: err.message, fonte: antes.fonte || null }; }
+  } else if (antes?.separada && novo.ordemSeparacaoId) {
+    // Tinha ordem antes, mas não deu para saber o que estava separado: avisa (não fica em silêncio)
+    refeito = { erro: `não achei o que estava separado na ordem anterior (reserva ${antes.reservaStatus || '-'}, romaneio ${antes.romaneioStatus || '-'})`, fonte: antes.fonte || null };
   }
   return { ordemSeparacaoId: novo.ordemSeparacaoId, refeito };
 }

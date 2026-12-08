@@ -15,7 +15,7 @@ import {
 } from '../integrations/pipefyService.js';
 import {
   criarPedidoVendaZen, consultarOrdemSeparacao, finalizarRomaneioZen, ordemAtualDaVenda,
-  retirarPecasRecusadasZen, alterarPrazoPedidoZen, aplicarDescontoPedidoZen, separarCodigos, excluirPedidoVendaZen, atualizarItensPedidoZen, buscarClienteZen, documentosZen,
+  retirarPecasRecusadasZen, alterarPrazoPedidoZen, aplicarDescontoPedidoZen, finalizarSeparacaoPeloPedidoZen, separarCodigos, excluirPedidoVendaZen, atualizarItensPedidoZen, buscarClienteZen, documentosZen,
 } from '../integrations/zenPedidoVenda.js';
 import { lerConfigOrcamento, idCampoConfig } from './configOrcamentoController.js';
 import { avisarProntoRetirada } from './avisoRetirada.js';
@@ -37,6 +37,7 @@ const BASE_SELECT = `
     p.pecas_recusadas, p.recusadas_retiradas_em, p.itens_recusados, p.itens_alterados_em,
     p.campos_editados, p.pipefy_fase, p.tratativa_card_id, to_jsonb(p) ->> 'prazo_pagamento_zen' AS prazo_pagamento_zen,
     (to_jsonb(p) ->> 'desconto_total')::numeric AS desconto_total, to_jsonb(p) ->> 'desconto_em' AS desconto_em, to_jsonb(p) ->> 'desconto_por' AS desconto_por,
+    COALESCE((to_jsonb(p) ->> 'separacao_pendente_zen')::boolean, false) AS separacao_pendente_zen,
     (p.tratativa IS NOT NULL) AS tem_tratativa,
     p.created_at, p.atualizado_em,
     u.nome AS criado_por_nome,
@@ -102,6 +103,20 @@ function garantirColunas() {
         await query(`ALTER TABLE pedidos_orcamento ADD COLUMN IF NOT EXISTS desconto_total NUMERIC(12,2),
                                                 ADD COLUMN IF NOT EXISTS desconto_em TIMESTAMPTZ,
                                                 ADD COLUMN IF NOT EXISTS desconto_por TEXT`);
+      }
+      // Ordem nova (desconto / forma de pagamento) que ficou sem separação refeita no Zen (08/12/2026)
+      const sp = await query(`SELECT 1 FROM information_schema.columns WHERE table_name = 'pedidos_orcamento' AND column_name = 'separacao_pendente_zen'`);
+      if (sp.rowCount === 0) {
+        await query(`ALTER TABLE pedidos_orcamento ADD COLUMN IF NOT EXISTS separacao_pendente_zen BOOLEAN`);
+        // Cards que já tiveram a ordem refeita sem separação (ex.: pedido #60086 em 08/12/2026)
+        await query(`UPDATE pedidos_orcamento p SET separacao_pendente_zen = true
+                      WHERE p.zen_nota_id IS NULL AND p.status != 'cancelado'
+                        AND EXISTS (SELECT 1 FROM pedidos_orcamento_movimentos m
+                                     WHERE m.pedido_id = p.id AND m.tipo IN ('desconto_zen', 'forma_pagamento_alterada')
+                                       AND m.detalhes ->> 'ordem_anterior' IS NOT NULL
+                                       AND COALESCE(m.detalhes ->> 'separacao', 'null') = 'null'
+                                       AND (m.detalhes ->> 'ordem_nova') = p.zen_ordem_separacao_id::text)`)
+          .catch(e => console.error('⚠️ separacao_pendente_zen (cards antigos):', e.message));
       }
       await garantirTabelaMovimentos();
       // NS de entrada: cards trazidos do Pipefy antes da correção. Desfaz o número do
@@ -1599,9 +1614,10 @@ export async function alterarFormaPagamento(req, res, next) {
     await query(
       `UPDATE pedidos_orcamento
           SET prazo_pagamento_zen = $1, zen_ordem_separacao_id = COALESCE($2, zen_ordem_separacao_id),
-              zen_romaneio_id = CASE WHEN $3 THEN zen_romaneio_id ELSE NULL END, zen_erro = NULL, atualizado_em = NOW()
+              zen_romaneio_id = CASE WHEN $3 THEN zen_romaneio_id ELSE NULL END, zen_erro = NULL,
+              separacao_pendente_zen = CASE WHEN $3 THEN separacao_pendente_zen ELSE $5 END, atualizado_em = NOW()
         WHERE id = $4`,
-      [prazo, r.ordemSeparacaoId || null, !!r.semAlteracao, pedido.id]
+      [prazo, r.ordemSeparacaoId || null, !!r.semAlteracao, pedido.id, (!!r.refeito && (!!r.refeito.erro || (r.refeito.faltas || []).length > 0 || r.refeito.finalizada === false))]
     );
     await registrarMovimento(pedido.id, 'forma_pagamento_alterada', {
       de: pedido.status, para: pedido.status, usuario: req.usuario,
@@ -1650,9 +1666,10 @@ export async function descontoZen(req, res, next) {
       `UPDATE pedidos_orcamento
           SET desconto_total = $1, desconto_em = NOW(), desconto_por = $2,
               zen_ordem_separacao_id = COALESCE($3, zen_ordem_separacao_id),
-              zen_romaneio_id = CASE WHEN $4 THEN zen_romaneio_id ELSE NULL END, zen_erro = NULL, atualizado_em = NOW()
+              zen_romaneio_id = CASE WHEN $4 THEN zen_romaneio_id ELSE NULL END, zen_erro = NULL,
+              separacao_pendente_zen = CASE WHEN $4 THEN separacao_pendente_zen ELSE $6 END, atualizado_em = NOW()
         WHERE id = $5`,
-      [r.desconto, req.usuario?.nome || null, r.ordemSeparacaoId || null, !!r.semAlteracao, pedido.id]
+      [r.desconto, req.usuario?.nome || null, r.ordemSeparacaoId || null, !!r.semAlteracao, pedido.id, (!!r.refeito && (!!r.refeito.erro || (r.refeito.faltas || []).length > 0 || r.refeito.finalizada === false))]
     );
     const brl = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
     await registrarMovimento(pedido.id, 'desconto_zen', {
@@ -1667,6 +1684,36 @@ export async function descontoZen(req, res, next) {
     });
     res.json({ sucesso: true, sem_alteracao: !!r.semAlteracao, desconto: r.desconto, total_pecas: r.totalPecas,
       total_com_desconto: r.totalComDesconto || null, itens: r.itens || [], zen_ordem_separacao_id: r.ordemSeparacaoId || null, separacao: r.refeito || null });
+  } catch (err) { next(err); }
+}
+
+// POST /pedidos-orcamento/:id/finalizar-separacao-zen  (08/12/2026)
+// A ordem nova (depois do desconto / forma de pagamento) ficou sem separação no Zen: aloca
+// estoque livre de cada peça do pedido na reserva da ordem atual e finaliza a reserva.
+export async function finalizarSeparacaoZen(req, res, next) {
+  try {
+    await garantirColunas();
+    const pedido = (await query(`SELECT * FROM pedidos_orcamento WHERE id = $1 AND status != 'cancelado'`, [parseInt(req.params.id)])).rows[0];
+    if (!pedido) return res.status(404).json({ erro: 'Pedido não encontrado.' });
+    if (!pedido.zen_pedido_id) return res.status(400).json({ erro: 'Pedido sem pedido de venda no Zen.' });
+    if (pedido.zen_nota_id) return res.status(400).json({ erro: 'Este pedido já tem nota fiscal.' });
+    let r;
+    try { r = await finalizarSeparacaoPeloPedidoZen(pedido); }
+    catch (err) {
+      await registrarMovimento(pedido.id, 'erro_zen', { de: pedido.status, usuario: req.usuario, detalhes: { acao: 'finalizar_separacao' },
+        descricao: `Falha ao finalizar a separação no Zen: ${err.message.slice(0, 500)}` });
+      return res.status(502).json({ erro: `Não foi possível finalizar a separação no ZenERP: ${err.message}` });
+    }
+    const ok = !!r.finalizada && !(r.faltas || []).length;
+    await query(`UPDATE pedidos_orcamento SET separacao_pendente_zen = $1, zen_ordem_separacao_id = COALESCE($2, zen_ordem_separacao_id), atualizado_em = NOW() WHERE id = $3`,
+      [!ok, r.ordemSeparacaoId || null, pedido.id]);
+    await registrarMovimento(pedido.id, 'separacao_zen', {
+      de: pedido.status, para: pedido.status, usuario: req.usuario,
+      descricao: r.jaFinalizada ? `Ordem de separação #${r.ordemSeparacaoId} já estava finalizada no Zen`
+        : `Separação da ordem #${r.ordemSeparacaoId} no Zen: ${r.alocadas} un. alocadas${r.finalizada ? ', reserva finalizada' : ''}${(r.faltas || []).length ? `; faltou: ${r.faltas.join(', ')}` : ''}`,
+      detalhes: { ordem: r.ordemSeparacaoId, separacao: r },
+    });
+    res.json({ sucesso: ok, ...r });
   } catch (err) { next(err); }
 }
 

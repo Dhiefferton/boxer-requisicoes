@@ -478,6 +478,22 @@ export function CardPedido({ pedido, abrirAoCarregar = false, onAtualizar, podeE
     finally { setDandoDesconto(false); }
   }
 
+  // Ordem nova sem separação no Zen (08/12/2026): aloca as peças do pedido e finaliza a reserva
+  const [finalizandoSep, setFinalizandoSep] = useState(false);
+  async function finalizarSeparacao() {
+    if (!confirm(`Finalizar a separação da ordem #${pedido.zen_ordem_separacao_id || '—'} no Zen?\n\n` +
+      'O sistema aloca na reserva o estoque livre de cada peça do pedido e finaliza a reserva.')) return;
+    setFinalizandoSep(true);
+    try {
+      const { data } = await pedidosOrcamentoService.finalizarSeparacaoZen(pedido.id);
+      alert(data.jaFinalizada ? 'A separação já estava finalizada no Zen.'
+        : `${data.alocadas} un. alocadas${data.finalizada ? ' e reserva finalizada' : ''}.`
+          + (data.faltas?.length ? `\nAtenção, faltou alocar: ${data.faltas.join(', ')} — complete no WMS/Zen.` : ''));
+      onAtualizar();
+    } catch (err) { alert(err.response?.data?.erro || 'Erro ao finalizar a separação no Zen.'); onAtualizar(); }
+    finally { setFinalizandoSep(false); }
+  }
+
   const [cancelando, setCancelando] = useState(false);
   const [verHistorico, setVerHistorico] = useState(false);
   // Peças mudaram no Pipefy depois do pedido já estar no Zen
@@ -678,6 +694,10 @@ export function CardPedido({ pedido, abrirAoCarregar = false, onAtualizar, podeE
   if (podeAlterarPgto) {
     acoesZen.push({ id: 'forma_pagamento', onClick: alterarFormaPagamento, ocupado: alterandoPgto, alerta: pgtoPendente,
       texto: 'Alterar forma de pagamento', textoOcupado: 'Alterando no Zen…' });
+  }
+  if (pedido.separacao_pendente_zen && pedido.zen_pedido_id && !pedido.zen_nota_id) {
+    acoesZen.push({ id: 'finalizar_sep', onClick: finalizarSeparacao, ocupado: finalizandoSep, alerta: true,
+      texto: 'Finalizar separação no Zen', textoOcupado: 'Finalizando no Zen…' });
   }
   if (podeDesconto) { // todos os colaboradores
     acoesZen.push({ id: 'desconto', onClick: darDesconto, ocupado: dandoDesconto, alerta: false,
