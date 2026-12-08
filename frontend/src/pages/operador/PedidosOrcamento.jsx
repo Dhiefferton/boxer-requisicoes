@@ -441,6 +441,43 @@ export function CardPedido({ pedido, abrirAoCarregar = false, onAtualizar, podeE
     finally { setAlterandoPgto(false); }
   }
 
+  // Desconto no Zen (08/12/2026): valor TOTAL em R$, dividido entre as peças do pedido. Liberado para todos.
+  const podeDesconto = pedido.status === 'aguardando_aprovacao' && !!pedido.zen_pedido_id && !pedido.zen_nota_id;
+  const [dandoDesconto, setDandoDesconto] = useState(false);
+  async function darDesconto() {
+    const atual = Number(pedido.desconto_total) || 0;
+    const txt = prompt(
+      `Valor TOTAL do desconto em R$ para o pedido #${pedido.zen_pedido_id} do Zen` +
+      `${atual > 0 ? ` (hoje: ${brl(atual)})` : ''}.\n\n` +
+      'O desconto é dividido entre todas as peças do pedido, proporcional ao valor de cada uma. ' +
+      'Digite 0 para tirar o desconto.', atual > 0 ? String(atual).replace('.', ',') : '');
+    if (txt == null) return;
+    const limpo = String(txt).trim().replace(/[^\d.,]/g, '');
+    // "1.500,00" / "150,50" (padrão BR) ou "150.50"
+    const valor = Number(limpo.includes(',') ? limpo.replace(/\./g, '').replace(',', '.') : limpo);
+    if (!Number.isFinite(valor) || valor < 0 || String(txt).trim() === '') { alert('Informe um valor válido, ex.: 150,00'); return; }
+    if (!confirm(
+      `${valor > 0 ? `Dar ${brl(valor)} de desconto` : 'Tirar o desconto'} no pedido #${pedido.zen_pedido_id} do Zen?\n\n` +
+      'O Zen só aceita mudar as peças em preparação: a ordem de separação atual é desfeita, o desconto é gravado em cada peça ' +
+      'e o pedido é preparado, aprovado e ganha uma nova ordem de separação — com as mesmas peças alocadas de novo, sozinho. ' +
+      'O card continua em "Aguardando aprovação".'
+    )) return;
+    setDandoDesconto(true);
+    try {
+      const { data } = await pedidosOrcamentoService.descontoZen(pedido.id, valor);
+      alert(data.sem_alteracao
+        ? `O pedido já estava com ${brl(data.desconto)} de desconto no Zen — nada a mudar.`
+        : `Pronto! Desconto de ${brl(data.desconto)} gravado no pedido (peças ${brl(data.total_pecas)}).`
+          + (data.itens?.length ? `\n\n${data.itens.map(i => `${i.codigo}: ${brl(i.desconto)}`).join('\n')}` : '')
+          + `\n\nNova ordem de separação: #${data.zen_ordem_separacao_id || '—'}.`
+          + (data.separacao?.erro ? `\n\nAtenção: não consegui refazer a separação sozinho (${data.separacao.erro}). Separe a ordem nova no WMS.`
+            : data.separacao ? `\n${data.separacao.alocadas} un. alocadas de volta na reserva${data.separacao.finalizada ? ' e reserva finalizada' : ''}.`
+              + (data.separacao.faltas?.length ? `\nAtenção, faltou alocar: ${data.separacao.faltas.join(', ')} — complete no WMS.` : '') : ''));
+      onAtualizar();
+    } catch (err) { alert(err.response?.data?.erro || 'Erro ao dar o desconto no Zen.'); onAtualizar(); }
+    finally { setDandoDesconto(false); }
+  }
+
   const [cancelando, setCancelando] = useState(false);
   const [verHistorico, setVerHistorico] = useState(false);
   // Peças mudaram no Pipefy depois do pedido já estar no Zen
@@ -621,6 +658,12 @@ export function CardPedido({ pedido, abrirAoCarregar = false, onAtualizar, podeE
             <td className="px-2 py-1" colSpan={2}>Total peças</td>
             <td className="px-2 py-1 text-right whitespace-nowrap">{brl(totalItens)}</td>
           </tr>
+          {Number(pedido.desconto_total) > 0 && (
+            <tr className="text-emerald-500 font-semibold" title={pedido.desconto_por ? `Desconto dado por ${pedido.desconto_por}` : ''}>
+              <td className="px-2 py-1" colSpan={2}>Desconto (Zen)</td>
+              <td className="px-2 py-1 text-right whitespace-nowrap">− {brl(pedido.desconto_total)}</td>
+            </tr>
+          )}
         </tfoot>
       </table>
     </div>
@@ -635,6 +678,10 @@ export function CardPedido({ pedido, abrirAoCarregar = false, onAtualizar, podeE
   if (podeAlterarPgto) {
     acoesZen.push({ id: 'forma_pagamento', onClick: alterarFormaPagamento, ocupado: alterandoPgto, alerta: pgtoPendente,
       texto: 'Alterar forma de pagamento', textoOcupado: 'Alterando no Zen…' });
+  }
+  if (podeDesconto) { // todos os colaboradores
+    acoesZen.push({ id: 'desconto', onClick: darDesconto, ocupado: dandoDesconto, alerta: false,
+      texto: Number(pedido.desconto_total) > 0 ? `Desconto no Zen (${brl(pedido.desconto_total)})` : 'Desconto no Zen', textoOcupado: 'Gravando desconto no Zen…' });
   }
   if (podeAdicionar) { // todos os colaboradores
     acoesZen.push({ id: 'adicionar', onClick: adicionarPecas, ocupado: adicionando, alerta: true,

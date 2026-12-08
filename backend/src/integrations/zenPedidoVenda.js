@@ -651,10 +651,17 @@ export async function alterarPrazoPedidoZen(pedido, prazo) {
   if (String(venda.properties?.paymentMethods ?? '').trim() === String(prazo)) {
     return { semAlteracao: true, ordemSeparacaoId: venda.pickingOrder?.id || null };
   }
+  const reaberto = await reabrirPedidoZen(saleId, venda);
+  venda = reaberto.venda;
+  venda.properties = { ...(venda.properties || {}), paymentMethods: String(prazo) };
+  await zen('PUT', '/sale/sale', venda);
+  const fechado = await fecharPedidoZen({ ...pedido, zen_pedido_id: saleId, prazo_pagamento_zen: String(prazo) }, reaberto.antes);
+  return { zenPedidoId: saleId, ordemSeparacaoId: fechado.ordemSeparacaoId, ordemCancelada: reaberto.ordemCancelada, refeito: fechado.refeito };
+}
 
-  // Foto da separação atual (28/11/2026): o que está alocado na reserva da ordem e em que
-  // ponto ela está. Depois de refazer o pedido, a reserva nova volta para o MESMO ponto,
-  // sem ninguém precisar separar de novo no WMS (as peças não mudam com o prazo).
+// Volta o pedido de venda para PREPARING guardando a foto da separação (28/11/2026, extraído
+// em 08/12/2026 para o desconto): o que está alocado na reserva da ordem e em que ponto ela está.
+async function reabrirPedidoZen(saleId, venda) {
   let antes = null;
   if (venda.pickingOrder?.id) {
     const ordem = await zen('GET', `/material/pickingOrder/${venda.pickingOrder.id}`);
@@ -674,7 +681,6 @@ export async function alterarPrazoPedidoZen(pedido, prazo) {
       };
     }
   }
-
   let ordemCancelada = null;
   if (venda.pickingOrder?.id) {
     ordemCancelada = venda.pickingOrder.id;
@@ -692,16 +698,112 @@ export async function alterarPrazoPedidoZen(pedido, prazo) {
   if (venda.status !== 'PREPARING') {
     throw new Error(`Pedido ${saleId} no Zen ficou com status ${venda.status} — não consegui voltar pra preparação.`);
   }
-  venda.properties = { ...(venda.properties || {}), paymentMethods: String(prazo) };
-  await zen('PUT', '/sale/sale', venda);
-  const novo = await criarPedidoVendaZen({ ...pedido, zen_pedido_id: saleId, prazo_pagamento_zen: String(prazo) });
+  return { venda, antes, ordemCancelada };
+}
 
+// Prepara, aprova, gera a nova ordem e devolve a separação para o mesmo ponto (sem rebipar no WMS).
+async function fecharPedidoZen(pedido, antes) {
+  const novo = await criarPedidoVendaZen(pedido);
   let refeito = null;
   if (antes && antes.linhas.length && novo.ordemSeparacaoId) {
     try { refeito = await refazerSeparacao(novo.ordemSeparacaoId, antes); }
     catch (err) { refeito = { erro: err.message }; }
   }
-  return { zenPedidoId: saleId, ordemSeparacaoId: novo.ordemSeparacaoId, ordemCancelada, refeito };
+  return { ordemSeparacaoId: novo.ordemSeparacaoId, refeito };
+}
+
+// ============================================================
+// Desconto no pedido de venda (08/12/2026, pedido do Dhiefferton)
+// ============================================================
+//   O colaborador informa o desconto TOTAL em R$ (fase Aguardando aprovação). O valor é dividido
+//   entre todas as peças do pedido proporcionalmente ao valor de cada uma (quantidade x preço),
+//   e vai para cada item como desconto em % (o mesmo jeito da Lojinha). 0 tira o desconto.
+//   O Zen só aceita mudar item em preparação: reabre o pedido (desfaz a ordem), grava os
+//   descontos, confere os centavos, prepara, aprova, gera a ordem nova e refaz a separação.
+const r2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
+
+async function itensDoPedido(saleId) {
+  const lista = (await zen('GET', `/sale/saleItem?q=${q(`sale.id==${saleId}`)}&max=200`)) || [];
+  const itens = [];
+  for (const resumo of lista) itens.push(await zen('GET', `/sale/saleItem/${resumo.id}`));
+  return itens;
+}
+const baseDoItem = (it) => r2(Number(it.grossProductValue) || (Number(it.quantity) || 0) * (Number(it.unitValue) || 0));
+
+// Divide o desconto (R$) pelas peças, proporcional à base, acertando os centavos na maior.
+export function dividirDesconto(bases, valor) {
+  const total = bases.reduce((t, b) => t + b, 0);
+  if (total <= 0) return bases.map(() => 0);
+  const partes = bases.map(b => r2(valor * b / total));
+  const dif = r2(valor - partes.reduce((t, x) => t + x, 0));
+  if (Math.abs(dif) >= 0.005) {
+    const maior = bases.indexOf(Math.max(...bases));
+    partes[maior] = r2(partes[maior] + dif);
+  }
+  return partes;
+}
+
+export async function aplicarDescontoPedidoZen(pedido, valor) {
+  const saleId = pedido.zen_pedido_id;
+  if (!saleId) throw new Error('Pedido sem pedido de venda no Zen.');
+  valor = r2(valor);
+  if (!(valor >= 0)) throw new Error('Desconto inválido.');
+  let venda = await zen('GET', `/sale/sale/${saleId}`);
+  if (venda.status === 'CANCELED') throw new Error(`Pedido ${saleId} está cancelado no Zen.`);
+
+  // Confere antes de mexer no pedido: desconto cabe no valor das peças?
+  let itens = await itensDoPedido(saleId);
+  if (!itens.length) throw new Error(`Pedido ${saleId} está sem peças no Zen.`);
+  const totalPecas = r2(itens.reduce((t, it) => t + baseDoItem(it), 0));
+  if (valor >= totalPecas) throw new Error(`O desconto (R$ ${valor.toFixed(2)}) precisa ser menor que o valor das peças (R$ ${totalPecas.toFixed(2)}).`);
+  const descontoAtual = r2(itens.reduce((t, it) => t + (Number(it.discountValue) || 0), 0));
+  if (Math.abs(descontoAtual - valor) < 0.005) {
+    return { semAlteracao: true, desconto: descontoAtual, totalPecas, ordemSeparacaoId: venda.pickingOrder?.id || null };
+  }
+
+  const reaberto = await reabrirPedidoZen(saleId, venda);
+  itens = await itensDoPedido(saleId);
+  const bases = itens.map(baseDoItem);
+  const alvos = dividirDesconto(bases, valor);
+  const gravar = async (it, pct) => {
+    const corpo = { ...it, discountType: pct > 0 ? 'PERCENTAGE' : 'NONE', discountAmount: pct > 0 ? pct : 0 };
+    for (const k of ['discountValue', 'productValue', 'operationValue', 'insideTaxValue', 'outsideTaxValue', 'totalValue', 'effectiveValue']) delete corpo[k];
+    await zen('PUT', '/sale/saleItem', corpo);
+  };
+  const pctDe = (alvo, base) => (base > 0 ? Math.max(0, Math.min(99.9999, Math.round((alvo / base) * 1e6) / 1e4)) : 0);
+  for (let i = 0; i < itens.length; i++) await gravar(itens[i], pctDe(alvos[i], bases[i]));
+
+  // Confere os centavos (o % tem 4 casas): acerta item a item até 3 voltas
+  let finais = [];
+  for (let volta = 0; volta < 3; volta++) {
+    await zen('POST', `/sale/saleOpTaxationCalc/${saleId}`).catch(() => {});
+    finais = await itensDoPedido(saleId);
+    let mexeu = false;
+    for (let i = 0; i < finais.length; i++) {
+      const it = finais[i];
+      const k = itens.findIndex(x => x.id === it.id);
+      if (k < 0) continue;
+      const atual = r2(it.discountValue);
+      if (Math.abs(atual - alvos[k]) < 0.005) continue;
+      const pctAtual = Number(it.discountType === 'PERCENTAGE' ? it.discountAmount : 0) || 0;
+      // desconto em R$ = base x % : corrige o % pela diferença que faltou (ou sobrou)
+      const novoPct = bases[k] > 0 ? Math.max(0, Math.min(99.9999, Math.round((pctAtual + ((alvos[k] - atual) / bases[k]) * 100) * 1e4) / 1e4)) : 0;
+      if (Math.abs(novoPct - pctAtual) < 0.00005) continue;
+      await gravar(it, novoPct);
+      mexeu = true;
+    }
+    if (!mexeu) break;
+  }
+  const desconto = r2(finais.reduce((t, it) => t + (Number(it.discountValue) || 0), 0));
+  const totalComDesconto = r2(finais.reduce((t, it) => t + (Number(it.totalValue) || 0), 0));
+
+  const codigos = finais.map(it => ({ codigo: String(it.productPacking?.code || ''), quantidade: Number(it.quantity) || 0 }))
+    .filter(i => i.codigo && i.quantidade > 0);
+  // Só as peças que já estão no pedido do Zen (o desconto não pode acrescentar peça do card)
+  const fechado = await fecharPedidoZen({ ...pedido, zen_pedido_id: saleId, itens: codigos }, reaberto.antes);
+  return { zenPedidoId: saleId, desconto, totalPecas, totalComDesconto, ordemSeparacaoId: fechado.ordemSeparacaoId,
+    ordemCancelada: reaberto.ordemCancelada, refeito: fechado.refeito,
+    itens: finais.map((it, i) => ({ codigo: it.productPacking?.code, base: baseDoItem(it), desconto: r2(it.discountValue), alvo: alvos[itens.findIndex(x => x.id === it.id)] ?? null })) };
 }
 
 // Reserva da ordem nova: inicia, aloca as mesmas linhas (ou outra livre igual: mesmo

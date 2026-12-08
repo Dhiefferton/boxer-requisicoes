@@ -15,7 +15,7 @@ import {
 } from '../integrations/pipefyService.js';
 import {
   criarPedidoVendaZen, consultarOrdemSeparacao, finalizarRomaneioZen, ordemAtualDaVenda,
-  retirarPecasRecusadasZen, alterarPrazoPedidoZen, separarCodigos, excluirPedidoVendaZen, atualizarItensPedidoZen, buscarClienteZen, documentosZen,
+  retirarPecasRecusadasZen, alterarPrazoPedidoZen, aplicarDescontoPedidoZen, separarCodigos, excluirPedidoVendaZen, atualizarItensPedidoZen, buscarClienteZen, documentosZen,
 } from '../integrations/zenPedidoVenda.js';
 import { lerConfigOrcamento, idCampoConfig } from './configOrcamentoController.js';
 import { avisarProntoRetirada } from './avisoRetirada.js';
@@ -36,6 +36,7 @@ const BASE_SELECT = `
     p.zen_romaneio_id, p.zen_nota_id, p.zen_cancelado_id, p.zen_cancelado_em, p.zen_venda_numero, p.zen_nf_numero, p.zen_nf_status,
     p.pecas_recusadas, p.recusadas_retiradas_em, p.itens_recusados, p.itens_alterados_em,
     p.campos_editados, p.pipefy_fase, p.tratativa_card_id, to_jsonb(p) ->> 'prazo_pagamento_zen' AS prazo_pagamento_zen,
+    (to_jsonb(p) ->> 'desconto_total')::numeric AS desconto_total, to_jsonb(p) ->> 'desconto_em' AS desconto_em, to_jsonb(p) ->> 'desconto_por' AS desconto_por,
     (p.tratativa IS NOT NULL) AS tem_tratativa,
     p.created_at, p.atualizado_em,
     u.nome AS criado_por_nome,
@@ -95,6 +96,13 @@ function garantirColunas() {
       // Prazo (forma de pagamento faturada) escolhido no card - botão "Alterar forma de pagamento"
       const pz = await query(`SELECT 1 FROM information_schema.columns WHERE table_name = 'pedidos_orcamento' AND column_name = 'prazo_pagamento_zen'`);
       if (pz.rowCount === 0) await query(`ALTER TABLE pedidos_orcamento ADD COLUMN IF NOT EXISTS prazo_pagamento_zen VARCHAR(20)`);
+      // Desconto total no pedido do Zen (08/12/2026) - botão "Desconto no Zen" em Aguardando aprovação
+      const dc = await query(`SELECT 1 FROM information_schema.columns WHERE table_name = 'pedidos_orcamento' AND column_name = 'desconto_total'`);
+      if (dc.rowCount === 0) {
+        await query(`ALTER TABLE pedidos_orcamento ADD COLUMN IF NOT EXISTS desconto_total NUMERIC(12,2),
+                                                ADD COLUMN IF NOT EXISTS desconto_em TIMESTAMPTZ,
+                                                ADD COLUMN IF NOT EXISTS desconto_por TEXT`);
+      }
       await garantirTabelaMovimentos();
       // NS de entrada: cards trazidos do Pipefy antes da correção. Desfaz o número do
       // próprio card (usado por engano) e pega o primeiro campo de NS preenchido.
@@ -1605,6 +1613,60 @@ export async function alterarFormaPagamento(req, res, next) {
       detalhes: { forma, prazo, ordem_anterior: r.ordemCancelada || null, ordem_nova: r.ordemSeparacaoId || null, separacao: r.refeito || null },
     });
     res.json({ sucesso: true, forma, prazo, sem_alteracao: !!r.semAlteracao, zen_ordem_separacao_id: r.ordemSeparacaoId || null, separacao: r.refeito || null });
+  } catch (err) { next(err); }
+}
+
+// POST /pedidos-orcamento/:id/desconto-zen  { valor }  (08/12/2026, pedido do Dhiefferton)
+// Desconto TOTAL (R$) dividido entre todas as peças do pedido de venda no Zen, proporcional
+// ao valor de cada uma. Fase Aguardando aprovação; liberado para todos os colaboradores.
+// valor 0 tira o desconto. O card NÃO muda de fase; a separação é refeita sozinha.
+export async function descontoZen(req, res, next) {
+  try {
+    await garantirColunas();
+    const valor = Math.round(Number(String(req.body?.valor ?? '').replace(',', '.')) * 100) / 100;
+    if (!Number.isFinite(valor) || valor < 0) return res.status(400).json({ erro: 'Informe o valor total do desconto em R$ (0 para tirar o desconto).' });
+    const pedido = (await query(`SELECT * FROM pedidos_orcamento WHERE id = $1 AND status != 'cancelado'`, [parseInt(req.params.id)])).rows[0];
+    if (!pedido) return res.status(404).json({ erro: 'Pedido não encontrado.' });
+    if (pedido.status !== 'aguardando_aprovacao') return res.status(400).json({ erro: 'O desconto é dado na coluna "Aguardando aprovação".' });
+    if (!pedido.zen_pedido_id) return res.status(400).json({ erro: 'Pedido sem pedido de venda no Zen.' });
+    if (pedido.zen_nota_id) return res.status(400).json({ erro: 'Este pedido já tem nota fiscal — não dá mais pra dar desconto.' });
+
+    let r;
+    try {
+      r = await aplicarDescontoPedidoZen(pedido, valor);
+    } catch (err) {
+      console.error(`❌ ZenERP desconto #${pedido.id}:`, err.message);
+      const antesDeMexer = /precisa ser menor|sem peças|inválido|cancelado/.test(err.message);
+      if (!antesDeMexer) {
+        await query(`UPDATE pedidos_orcamento SET zen_erro = $1, atualizado_em = NOW() WHERE id = $2`, [err.message.slice(0, 1000), pedido.id]);
+        await registrarMovimento(pedido.id, 'erro_zen', {
+          de: pedido.status, usuario: req.usuario, detalhes: { acao: 'desconto', valor },
+          descricao: `Falha ao dar desconto no Zen: ${err.message.slice(0, 500)}`,
+        });
+      }
+      return res.status(antesDeMexer ? 400 : 502).json({ erro: antesDeMexer ? err.message : `Não foi possível dar o desconto no ZenERP: ${err.message}` });
+    }
+    await query(
+      `UPDATE pedidos_orcamento
+          SET desconto_total = $1, desconto_em = NOW(), desconto_por = $2,
+              zen_ordem_separacao_id = COALESCE($3, zen_ordem_separacao_id),
+              zen_romaneio_id = CASE WHEN $4 THEN zen_romaneio_id ELSE NULL END, zen_erro = NULL, atualizado_em = NOW()
+        WHERE id = $5`,
+      [r.desconto, req.usuario?.nome || null, r.ordemSeparacaoId || null, !!r.semAlteracao, pedido.id]
+    );
+    const brl = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+    await registrarMovimento(pedido.id, 'desconto_zen', {
+      de: pedido.status, para: pedido.status, usuario: req.usuario,
+      descricao: r.semAlteracao
+        ? `Desconto de ${brl(r.desconto)}: o pedido #${pedido.zen_pedido_id} já estava com esse desconto no Zen`
+        : `Desconto total de ${brl(r.desconto)} no pedido #${pedido.zen_pedido_id} (peças ${brl(r.totalPecas)}), dividido entre ${r.itens.length} peça(s) — nova ordem de separação #${r.ordemSeparacaoId || '—'}`
+          + (r.refeito?.erro ? ` · separação NÃO refeita: ${r.refeito.erro}`
+            : r.refeito ? ` · separação refeita: ${r.refeito.alocadas} un. alocadas${r.refeito.finalizada ? ', reserva finalizada' : ''}${r.refeito.faltas.length ? `; faltou: ${r.refeito.faltas.join(', ')}` : ''}` : ''),
+      detalhes: { valor, desconto: r.desconto, total_pecas: r.totalPecas, total_com_desconto: r.totalComDesconto || null, itens: r.itens || null,
+        ordem_anterior: r.ordemCancelada || null, ordem_nova: r.ordemSeparacaoId || null, separacao: r.refeito || null },
+    });
+    res.json({ sucesso: true, sem_alteracao: !!r.semAlteracao, desconto: r.desconto, total_pecas: r.totalPecas,
+      total_com_desconto: r.totalComDesconto || null, itens: r.itens || [], zen_ordem_separacao_id: r.ordemSeparacaoId || null, separacao: r.refeito || null });
   } catch (err) { next(err); }
 }
 
