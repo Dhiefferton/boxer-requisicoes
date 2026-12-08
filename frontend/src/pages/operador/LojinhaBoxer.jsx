@@ -513,6 +513,8 @@ function CardPedido({ p, campos = [], carregar, onAbrir, movendo = false, onArra
 
 // ── Card aberto: dados e fases anteriores | fase atual | mover ──
 function CardAbertoLojinha({ p, cfg, colunas, botoes = {}, carregar, onFechar, onHistorico, onConfigurarMover = null }) {
+  const { usuario: euLoj } = useAuth();
+  const ehAdmin = euLoj?.perfil === 'admin';
   const [editandoFase, setEditandoFase] = useState(() => new Set()); // fases anteriores em edição (admin)
   const [abertas, setAbertas] = useState(() => new Set()); // fases anteriores abertas (encolhidas por padrão)
   // Só as fases por onde o card já passou (histórico do card; sem histórico, as colunas antes da atual)
@@ -687,9 +689,15 @@ function CardAbertoLojinha({ p, cfg, colunas, botoes = {}, carregar, onFechar, o
                 className="w-full flex items-center gap-2 rounded-xl border border-[var(--c-borda)] px-3 py-2 text-xs font-semibold text-[var(--c-texto)] hover:bg-[var(--c-borda)]/40">
                 <History size={13} /> <span className="flex-1 text-left">Histórico do pedido</span>
               </button>
+              {ehAdmin && p.zen_pedido_id && p.origem !== 'zen' && (
+                <button onClick={excluirSoNoZen} disabled={excluindoZen} title="Exclui só o pedido de venda no Zen (desfaz a ordem de separação); o card continua aqui. Só admin."
+                  className="w-full flex items-center gap-2 rounded-xl border border-red-500/30 px-3 py-2 text-xs font-semibold text-red-400 hover:bg-red-500/10 disabled:opacity-50">
+                  <Trash2 size={13} /> <span className="flex-1 text-left">{excluindoZen ? 'Excluindo no Zen…' : 'Excluir só o pedido no Zen'}</span>
+                </button>
+              )}
               <button onClick={excluir}
                 className="w-full flex items-center gap-2 rounded-xl border border-red-500/30 px-3 py-2 text-xs font-semibold text-red-400 hover:bg-red-500/10">
-                <Trash2 size={13} /> <span className="flex-1 text-left">Excluir pedido</span>
+                <Trash2 size={13} /> <span className="flex-1 text-left">Excluir pedido (Zen e card)</span>
               </button>
             </div>
           </div>

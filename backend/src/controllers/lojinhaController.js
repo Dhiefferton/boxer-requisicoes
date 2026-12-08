@@ -747,8 +747,12 @@ export async function excluirSoZenLojinha(req, res, next) {
     const p = (await query(`SELECT * FROM lojinha_boxer_pedidos WHERE id = $1`, [parseInt(req.params.id)])).rows[0];
     if (!p) return res.status(404).json({ erro: 'Pedido não encontrado.' });
     const col = (await cfgLojinha.ler()).colunas.find(c => c.chave === p.status);
-    if (!/cancel/i.test(col?.nome || '')) return res.status(400).json({ erro: 'Só dá para excluir no Zen por aqui com o card na fase de pedidos cancelados.' });
+    // 08/12/2026: admin pode excluir só o pedido no Zen em qualquer fase (botão do card); os demais
+    // continuam só na fase de pedidos cancelados
+    const admin = req.usuario?.perfil === 'admin';
+    if (!admin && !/cancel/i.test(col?.nome || '')) return res.status(400).json({ erro: 'Só dá para excluir no Zen por aqui com o card na fase de pedidos cancelados.' });
     if (!p.zen_pedido_id) return res.status(400).json({ erro: 'Este card não tem pedido no Zen.' });
+    if (p.origem === 'zen') return res.status(400).json({ erro: 'Este pedido veio do Zen (Lojinha Faturada) — exclua direto no Zen.' });
     const zenId = p.zen_pedido_id, ordem = p.zen_ordem_separacao_id;
     try {
       const r = await excluirPedidoVendaZen({ zen_pedido_id: zenId });
