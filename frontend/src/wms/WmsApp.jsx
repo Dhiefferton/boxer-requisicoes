@@ -6,7 +6,7 @@
 // e continuam falando com a MESMA API do WMS (boxer-wms-api, VITE_WMS_API_URL) e o mesmo banco.
 //  • /wms/...          → painel (Mapa de ruas, Produtos, Ordens de separação, Envios, Inventário...)
 //  • /wms/coletor/...  → coletor (Separação, Conferência e embarque, Picking, Recebimento...)
-// O app do coletor (boxer-wms-coletor) continua existindo para os celulares do armazém.
+// 09/12/2026: o login é sempre pelo Operações; os endereços separados do painel e do coletor só redirecionam para cá.
 // ============================================================
 import { useState } from 'react';
 import { Routes, Route } from 'react-router-dom';

@@ -2,17 +2,16 @@
 // utils/modulos.js — Armazém (WMS) e Frotas na tela inicial
 // ============================================================
 // WMS (/wms) e Frotas (/frotas) abrem DENTRO do Boxer Operações (04/12/2026: o WMS também).
-// O coletor do WMS continua existindo como app separado para os celulares do armazém.
+// 09/12/2026: o coletor e o painel separados do WMS foram desligados - tudo abre por aqui (/wms e /wms/coletor).
 // Endereços: os de baixo, ou as variáveis do projeto na Vercel (VITE_WMS_URL, VITE_COLETOR_URL, VITE_FROTAS_URL).
 // ============================================================
 const limpo = (u) => String(u || '').trim().replace(/\/+$/, '');
 export const ENDERECOS = {
   wms: limpo(import.meta.env.VITE_WMS_URL),
-  coletor: limpo(import.meta.env.VITE_COLETOR_URL || 'https://boxer-wms-coletor.vercel.app'),
   frotas: limpo(import.meta.env.VITE_FROTAS_URL || 'https://boxer-frotas.vercel.app'),
 };
 // O painel e o coletor do WMS usam endereço com "#" (ex.: /#/pedidos); o Frotas, endereço normal
-const COM_CERQUILHA = new Set(['wms', 'coletor']);
+const COM_CERQUILHA = new Set(['wms']);
 export const enderecoDe = (item) => {
   const base = ENDERECOS[item.base];
   if (!base) return null;
