@@ -219,7 +219,7 @@ export default function PedidosOrcamento() {
       {loading ? (
         <div className="flex justify-center py-16"><Spinner className="text-[var(--c-destaque)]" /></div>
       ) : (
-        <div className="flex gap-4 overflow-x-auto pb-2 xl:flex-1 xl:min-h-0 [&::-webkit-scrollbar]:h-3 [&::-webkit-scrollbar-track]:bg-[var(--c-superficie)] [&::-webkit-scrollbar-track]:rounded-full [&::-webkit-scrollbar-thumb]:bg-[var(--c-suave)] [&::-webkit-scrollbar-thumb]:rounded-full">
+        <div className="flex gap-3 sm:gap-4 overflow-x-auto pb-2 snap-x snap-mandatory sm:snap-none scroll-px-3 -mx-3 px-3 sm:mx-0 sm:px-0 xl:flex-1 xl:min-h-0 [&::-webkit-scrollbar]:h-3 [&::-webkit-scrollbar-track]:bg-[var(--c-superficie)] [&::-webkit-scrollbar-track]:rounded-full [&::-webkit-scrollbar-thumb]:bg-[var(--c-suave)] [&::-webkit-scrollbar-thumb]:rounded-full">
           {COLUNAS.map(({ status, titulo, cor, badge, arquivada, admin, hex }) => {
             const itens = pedidos.filter(p => p.status === status && combinaBusca(p, busca));
             // Requisitar Peças fica sempre visível (é onde o card entra para criar o pedido no Zen)
@@ -260,7 +260,7 @@ function Coluna({ titulo, cor, badge, hex, total, arquivada = false, soAdmin = f
   // Durante o arraste: coluna que aceita fica destacada; a que não aceita fica apagada
   const realce = arraste ? (arraste.pode ? (arraste.sobre ? 'ring-2 ring-[var(--c-destaque)] bg-[var(--c-destaque)]/5' : 'ring-1 ring-[var(--c-destaque)]/40') : 'opacity-40') : '';
   return (
-    <div className={`space-y-2 w-[17.5rem] shrink-0 xl:min-h-0 xl:flex xl:flex-col rounded-2xl transition ${realce}`}
+    <div className={`space-y-2 w-[86vw] max-w-[20rem] sm:w-[17.5rem] snap-start shrink-0 xl:min-h-0 xl:flex xl:flex-col rounded-2xl transition ${realce}`}
       onDragOver={e => { if (arraste?.pode) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; onArrasteSobre?.(); } }}
       onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget)) onArrasteSai?.(); }}
       onDrop={e => { e.preventDefault(); onSoltar?.(); }}>

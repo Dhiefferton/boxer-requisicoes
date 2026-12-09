@@ -80,6 +80,8 @@ export default function AppLayout({ children }) {
   if (usuario?.perfil === 'admin') navItems.push({ to: '/construtor', icon: LayoutGrid, label: 'Construtor de telas', tela: 'telas' });
   // Tela aberta com "Só ver": aviso no topo (o servidor bloqueia salvar/mover/criar/excluir)
   const { pathname } = useLocation();
+  // Coletor do WMS no celular: tela cheia, sem a barra inferior (o coletor tem o próprio voltar; o menu fica no topo)
+  const noColetor = pathname.startsWith('/wms/coletor');
   const telaAtual = telaDaRota(pathname);
   const soVer = telaAtual && nivelTela(usuario, telaAtual) === 'ver';
 
@@ -245,7 +247,7 @@ export default function AppLayout({ children }) {
       </main>
 
       {/* Nav inferior mobile */}
-      <nav className="md:hidden sticky bottom-0 z-40 bg-[var(--c-fundo)]/95 backdrop-blur border-t border-[var(--c-borda)] pb-[env(safe-area-inset-bottom)]">
+      <nav className={`${noColetor ? 'hidden' : 'md:hidden'} sticky bottom-0 z-40 bg-[var(--c-fundo)]/95 backdrop-blur border-t border-[var(--c-borda)] pb-[env(safe-area-inset-bottom)]`}>
         <div className="flex items-stretch px-1 py-1.5">
           {navInferior.map(({ to, icon: Icon, label }) => (
             <NavLink key={to} to={to} onClick={() => setMenuOpen(false)}

@@ -209,7 +209,7 @@ export default function LojinhaBoxer() {
       {!pedidos ? (
         <div className="flex justify-center py-16"><Spinner className="text-[var(--c-destaque)]" /></div>
       ) : (
-        <div className="flex gap-4 overflow-x-auto pb-2 xl:flex-1 xl:min-h-0 [&::-webkit-scrollbar]:h-3 [&::-webkit-scrollbar-track]:bg-[var(--c-superficie)] [&::-webkit-scrollbar-track]:rounded-full [&::-webkit-scrollbar-thumb]:bg-[var(--c-suave)] [&::-webkit-scrollbar-thumb]:rounded-full">
+        <div className="flex gap-3 sm:gap-4 overflow-x-auto pb-2 snap-x snap-mandatory sm:snap-none scroll-px-3 -mx-3 px-3 sm:mx-0 sm:px-0 xl:flex-1 xl:min-h-0 [&::-webkit-scrollbar]:h-3 [&::-webkit-scrollbar-track]:bg-[var(--c-superficie)] [&::-webkit-scrollbar-track]:rounded-full [&::-webkit-scrollbar-thumb]:bg-[var(--c-suave)] [&::-webkit-scrollbar-thumb]:rounded-full">
           {colunas.map(col => {
             const doStatus = lista.filter(p => col.inclui.includes(p.status) && combinaBusca(p, busca));
             return (
@@ -276,7 +276,7 @@ export function Coluna({ col, total, arquivada = false, onConfigurar, arraste = 
   // Durante o arraste: coluna que aceita fica destacada; a que não aceita fica apagada
   const realce = arraste ? (arraste.pode ? (arraste.sobre ? 'ring-2 ring-[var(--c-destaque)] bg-[var(--c-destaque)]/5' : 'ring-1 ring-[var(--c-destaque)]/40') : 'opacity-40') : '';
   return (
-    <div className={`space-y-2 w-[17.5rem] shrink-0 xl:min-h-0 xl:flex xl:flex-col rounded-2xl transition ${realce}`}
+    <div className={`space-y-2 w-[86vw] max-w-[20rem] sm:w-[17.5rem] snap-start shrink-0 xl:min-h-0 xl:flex xl:flex-col rounded-2xl transition ${realce}`}
       onDragOver={e => { if (arraste?.pode) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; onArrasteSobre?.(); } }}
       onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget)) onArrasteSai?.(); }}
       onDrop={e => { e.preventDefault(); onSoltar?.(); }}>
@@ -615,8 +615,12 @@ function CardAbertoLojinha({ p, cfg, colunas, botoes = {}, carregar, onFechar, o
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-2 sm:p-4" onClick={fechar}>
-      <div className="w-full max-w-[1320px] h-full max-h-[94dvh] flex flex-col bg-[var(--c-fundo)] border border-[var(--c-borda)] rounded-2xl overflow-hidden" onClick={e => e.stopPropagation()}>
+    <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-0 sm:p-4" onClick={fechar}>
+      <div className="w-full max-w-[1320px] h-full sm:max-h-[94dvh] flex flex-col bg-[var(--c-fundo)] sm:border border-[var(--c-borda)] sm:rounded-2xl overflow-hidden pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] sm:p-0" onClick={e => e.stopPropagation()}>
+        {/* Celular: tela cheia com o Fechar sempre visível no topo */}
+        <div className="sm:hidden shrink-0 flex items-center justify-end px-3 py-1.5 border-b border-[var(--c-borda)]">
+          <button onClick={fechar} aria-label="Fechar" className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-sm text-[var(--c-suave)] hover:text-[var(--c-texto)] hover:bg-[var(--c-borda)]"><X size={18} /> Fechar</button>
+        </div>
         <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-y-auto lg:overflow-hidden">
           {/* Esquerda: dados do pedido e fases anteriores */}
           <div className="lg:w-[38%] lg:min-w-[340px] lg:overflow-y-auto border-b lg:border-b-0 lg:border-r border-[var(--c-borda)] p-5 space-y-4">

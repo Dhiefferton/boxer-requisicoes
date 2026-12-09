@@ -251,14 +251,14 @@ export default function InventarioDetalhe() {
 
       {historico && (
         <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-3" onClick={() => setHistorico(null)}>
-          <div onClick={e => e.stopPropagation()} className="w-full max-w-lg bg-[var(--c-superficie)] border border-[var(--c-borda)] rounded-2xl p-5 space-y-3">
+          <div onClick={e => e.stopPropagation()} className="w-full max-w-lg max-h-[90dvh] overflow-y-auto bg-[var(--c-superficie)] border border-[var(--c-borda)] rounded-2xl p-5 space-y-3">
             <div className="flex items-start justify-between gap-2">
               <div><p className="font-mono text-xs text-[var(--c-destaque)]">{historico.item.codigo}</p>
                 <b className="text-sm text-[var(--c-texto)]">{historico.item.descricao}</b></div>
               <button onClick={() => setHistorico(null)} className="text-[var(--c-suave)]"><X size={18} /></button>
             </div>
             {!historico.contagens ? <Spinner size={18} className="text-[var(--c-destaque)]" /> : (
-              <table className="w-full text-xs">
+              <div style={{ overflowX: 'auto' }}><table className="w-full text-xs">
                 <thead><tr className="text-left text-[var(--c-suave)]"><th className="py-1">Data/hora</th><th>Contador</th><th className="text-right">Contado</th><th className="text-right">Saldo Zen</th><th>Endereço</th></tr></thead>
                 <tbody>{historico.contagens.map((c, k) => (
                   <tr key={k} className="border-t border-[var(--c-borda)]">
@@ -266,7 +266,7 @@ export default function InventarioDetalhe() {
                     <td className="text-right font-bold">{fmtNum(c.quantidade)}</td><td className="text-right">{fmtNum(c.saldo_zen)}</td>
                     <td className="font-mono">{c.endereco || '—'}{c.observacao && <p className="font-sans text-[var(--c-suave)]">{c.observacao}</p>}</td>
                   </tr>))}</tbody>
-              </table>
+              </table></div>
             )}
           </div>
         </div>

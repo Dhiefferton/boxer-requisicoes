@@ -1201,7 +1201,7 @@ function ChamadasPipefyDia({ dia, onFechar }) {
       {dados?.resumo?.length > 0 && (
         <div>
           <p className="text-[11px] text-[var(--c-suave)] mb-1">Consultas do dia, da que mais chamou para a que menos chamou (clique para filtrar)</p>
-          <table className="w-full text-xs">
+          <div style={{ overflowX: 'auto' }}><table className="w-full text-xs">
             <thead><tr className="text-left text-[11px] text-[var(--c-suave)]">
               <th className="py-1 px-2">Consulta</th><th className="px-2">Tela</th><th className="px-2">Tipo</th>
               <th className="px-2 text-right">Chamadas</th><th className="px-2 text-right">Erros</th><th className="px-2 text-right">Tempo médio</th>
@@ -1219,7 +1219,7 @@ function ChamadasPipefyDia({ dia, onFechar }) {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         </div>
       )}
       {lista.length > 0 && (

@@ -43,7 +43,7 @@ function CardProd({ icon: Icon, titulo, valor, children }) {
     <div className="rounded-2xl border border-[var(--c-borda)] bg-[var(--c-superficie)] p-4 min-w-0">
       <div className="flex items-center gap-2 text-xs text-[var(--c-suave)]">
         <span className="w-7 h-7 rounded-lg bg-[var(--c-borda)] flex items-center justify-center shrink-0"><Icon size={15} className="text-[var(--c-texto)]" /></span>
-        <span className="truncate">{titulo}</span>
+        <span className="leading-tight line-clamp-2 sm:line-clamp-none sm:truncate">{titulo}</span>
       </div>
       <p className="text-2xl sm:text-3xl font-extrabold text-[var(--c-texto)] mt-2">{valor}</p>
       {children}

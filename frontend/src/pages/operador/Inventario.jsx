@@ -251,7 +251,7 @@ function NovoInventario({ local, saldoMax, onFechar, onCriado }) {
 
   return (
     <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-3" onClick={onFechar}>
-      <div onClick={e => e.stopPropagation()} className="w-full max-w-md bg-[var(--c-superficie)] border border-[var(--c-borda)] rounded-2xl p-5 space-y-4">
+      <div onClick={e => e.stopPropagation()} className="w-full max-w-md max-h-[90dvh] overflow-y-auto bg-[var(--c-superficie)] border border-[var(--c-borda)] rounded-2xl p-5 space-y-4">
         <div className="flex items-center justify-between">
           <b className="text-[var(--c-texto)]">Novo inventário — {nomeLocal(local)}</b>
           <button onClick={onFechar} className="text-[var(--c-suave)]"><X size={18} /></button>

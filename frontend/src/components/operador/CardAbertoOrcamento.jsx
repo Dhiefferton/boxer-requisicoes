@@ -233,9 +233,13 @@ export default function CardAbertoOrcamento({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-2 sm:p-4" onClick={fechar}>
-      <div className="w-full max-w-[1320px] h-full max-h-[94dvh] flex flex-col bg-[var(--c-fundo)] border border-[var(--c-borda)] rounded-2xl overflow-hidden"
+    <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-0 sm:p-4" onClick={fechar}>
+      <div className="w-full max-w-[1320px] h-full sm:max-h-[94dvh] flex flex-col bg-[var(--c-fundo)] sm:border border-[var(--c-borda)] sm:rounded-2xl overflow-hidden pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] sm:p-0"
         onClick={e => e.stopPropagation()}>
+        {/* Celular: tela cheia com o Fechar sempre visível no topo */}
+        <div className="sm:hidden shrink-0 flex items-center justify-end px-3 py-1.5 border-b border-[var(--c-borda)]">
+          <button onClick={fechar} aria-label="Fechar" className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-sm text-[var(--c-suave)] hover:text-[var(--c-texto)] hover:bg-[var(--c-borda)]"><X size={18} /> Fechar</button>
+        </div>
         <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-y-auto lg:overflow-hidden">
 
           {/* ── Esquerda: Formulário inicial e fases anteriores ── */}

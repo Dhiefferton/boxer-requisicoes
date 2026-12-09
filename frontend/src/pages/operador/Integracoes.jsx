@@ -101,14 +101,14 @@ function Acessos({ chave, onFechar }) {
   return (
     <Modal titulo={`Acessos recentes · ${chave.nome}`} onFechar={onFechar} largo>
       {!lista ? <div className="flex justify-center py-6"><Spinner /></div> : !lista.length ? <p className="text-xs text-[var(--c-suave)] text-center py-4">Nenhum acesso ainda.</p> : (
-        <table className="w-full text-xs">
+        <div style={{ overflowX: 'auto' }}><table className="w-full text-xs">
           <thead><tr className="text-[var(--c-suave)] text-left"><th className="py-1 pr-2">Quando</th><th className="pr-2">Consulta</th><th className="pr-2">Status</th><th>IP</th></tr></thead>
           <tbody>{lista.map((a, i) => (
             <tr key={i} className="border-t border-[var(--c-borda)]/60 text-[var(--c-texto)]">
               <td className="py-1 pr-2 whitespace-nowrap">{fmt(a.em)}</td><td className="pr-2 font-mono break-all">{a.caminho}</td>
               <td className={`pr-2 ${a.status >= 400 ? 'text-red-400' : ''}`}>{a.status}</td><td>{a.ip}</td>
             </tr>))}</tbody>
-        </table>
+        </table></div>
       )}
     </Modal>
   );

@@ -81,7 +81,7 @@ export default function InventarioIndicadores() {
             <div className="bg-[var(--c-superficie)] border border-[var(--c-borda)] rounded-2xl p-4 space-y-4">
               <div>
                 <b className="text-sm text-[var(--c-texto)]">Desempenho por curva</b>
-                <table className="w-full text-xs mt-2">
+                <div style={{ overflowX: 'auto' }}><table className="w-full text-xs mt-2">
                   <thead><tr className="text-left text-[var(--c-suave)]"><th className="py-1">Curva</th><th className="text-right">Itens</th><th className="text-right">OK</th><th className="text-right">Diverg.</th><th className="text-right">Acuracidade</th><th className="text-right">Tempo</th></tr></thead>
                   <tbody>{dados.por_curva.map(c => (
                     <tr key={c.curva} className="border-t border-[var(--c-borda)]">
@@ -90,7 +90,7 @@ export default function InventarioIndicadores() {
                       <td className="text-right text-red-400">{fmtNum(c.divergentes)}</td><td className="text-right font-semibold">{fmtPct(c.acuracidade)}</td>
                       <td className="text-right">{fmtTempo(c.tempo_seg)}</td>
                     </tr>))}</tbody>
-                </table>
+                </table></div>
               </div>
               <div>
                 <b className="text-sm text-[var(--c-texto)]">Produtividade por contador</b>

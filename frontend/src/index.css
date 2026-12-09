@@ -77,7 +77,13 @@ select, img, svg, video, canvas { max-width: 100%; }
 @media (max-width: 767px) {
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
   select,
-  textarea { font-size: 16px; }
+  textarea { font-size: 16px !important; }
+}
+
+/* Celular: barras "grudadas" no rodapé das telas do WMS ficam acima da navegação inferior do Operações */
+@media (max-width: 767px) {
+  .wms-painel [style*="position: sticky"][style*="bottom"] { bottom: calc(72px + env(safe-area-inset-bottom)) !important; }
+  .wms-coletor [style*="position: sticky"][style*="bottom"] { padding-bottom: calc(8px + env(safe-area-inset-bottom)); }
 }
 
 body {
