@@ -157,7 +157,7 @@ export default function LojinhaBoxer() {
     if (!p || !p.zen_ordem_separacao_id) return false;
     const atual = colunas.find(c => c.status === colunaDo(p));
     if (col.status === colunaDo(p) || col.status === 'entrada') return false;
-    if (Array.isArray(atual?.destinos) && !atual.destinos.includes(col.status)) return false;
+    if (!/cancel/i.test(col?.titulo || '') && Array.isArray(atual?.destinos) && !atual.destinos.includes(col.status)) return false;
     if (!botoes.mover_admin && atual?.admin) return false; // restrita: só admin/operador tiram cards dela
     return true;
   }
@@ -580,7 +580,8 @@ function CardAbertoLojinha({ p, cfg, colunas, botoes = {}, carregar, onFechar, o
 
   // Mover: a próxima coluna em destaque e as outras (Entrada é automática, via Zen)
   const podeMover = !!p.zen_ordem_separacao_id;
-  const permitido = (c) => (!Array.isArray(colAtual?.destinos) || colAtual.destinos.includes(c.status))
+  // Pedidos Cancelados aceita card de qualquer fase (09/12/2026)
+  const permitido = (c) => /cancel/i.test(c.titulo || '') || (!Array.isArray(colAtual?.destinos) || colAtual.destinos.includes(c.status))
     && !regraBloqueiaMover(colAtual, c.status, campos, valorDe);
   const destinos = colunas.filter(c => c.status !== atual && c.status !== 'entrada' && permitido(c) && !(colAtual?.admin && !botoes.mover_admin));
   const proxima = destinos.find(c => colunas.indexOf(c) > idx) || null;

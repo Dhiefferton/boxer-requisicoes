@@ -507,20 +507,23 @@ export async function moverPedidoLojinha(req, res, next) {
     if (!temBotao(req.usuario, 'loj_mover_admin') && col.get(atual)?.so_admin) {
       return res.status(403).json({ erro: 'Mover pedidos nessa coluna não está liberado para você (Admin > Usuários).' });
     }
+    // 09/12/2026 (pedido do Dhiefferton): a fase de pedidos cancelados aceita card de qualquer fase,
+    // sem regra de destino, regra de mover nem campo obrigatório da coluna atual
+    const paraCancelado = /cancel/i.test(col.get(status)?.nome || '');
     // Para onde a coluna atual pode mover (Configurar → "Pode mover cards desta coluna para")
     const destinosCol = destinosPara(col.get(atual), req.usuario);
-    if (Array.isArray(destinosCol) && !destinosCol.includes(status)) {
+    if (!paraCancelado && Array.isArray(destinosCol) && !destinosCol.includes(status)) {
       return res.status(400).json({ erro: `De "${col.get(atual)?.nome || atual}" não dá para mover para "${col.get(status)?.nome || status}". Ajuste em Configurar.` });
     }
     // Campos obrigatórios da coluna atual antes de sair dela
     const valores = p.campos || {};
     // Regras da coluna (Configurar → "Regras para mover")
-    const motivoRegra = bloqueioRegra(col.get(atual), status, cfg.campos, valores, cfgLojinha.idCampoConfig);
+    const motivoRegra = paraCancelado ? null : bloqueioRegra(col.get(atual), status, cfg.campos, valores, cfgLojinha.idCampoConfig);
     if (motivoRegra) return res.status(400).json({ erro: `Não dá para mover para "${col.get(status)?.nome || status}": ${motivoRegra} (regra da coluna "${col.get(atual)?.nome || atual}").` });
   // Admin voltando o card para uma coluna anterior: não exige os campos obrigatórios da coluna atual
     const ordemCol = (k) => cfg.colunas.findIndex(c => c.chave === k);
     const voltandoAdmin = req.usuario?.perfil === 'admin' && ordemCol(status) >= 0 && ordemCol(status) < ordemCol(atual);
-    const faltando = voltandoAdmin ? [] : cfg.campos.filter(c => c.coluna === atual && exigidoAgora(c, cfg.campos, valores, cfgLojinha.idCampoConfig) && c.tipo !== 'anexo'
+    const faltando = (voltandoAdmin || paraCancelado) ? [] : cfg.campos.filter(c => c.coluna === atual && exigidoAgora(c, cfg.campos, valores, cfgLojinha.idCampoConfig) && c.tipo !== 'anexo'
       && !String(valores[cfgLojinha.idCampoConfig(c)] ?? '').replace(/[\[\]"]/g, '').trim());
     if (faltando.length) return res.status(400).json({ erro: `Preencha antes de sair de "${col.get(atual)?.nome || atual}": ${faltando.map(c => c.rotulo).join(', ')}.` });
     const r = await query(
