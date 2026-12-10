@@ -85,8 +85,8 @@ async function itensDoPdm() {
 }
 
 // ── ZenERP: quais códigos existem ──
-// /material/product não existe na API do Zen (404); o cadastro vem pela embalagem do produto
-// (/material/productPacking). Em lote (vários product.code==X com vírgula = OU, lotes de 40, paginado) e, para o que
+// /material/product e /material/productPacking não existem na API do Zen (404); o cadastro vem pela
+// embalagem do produto em /catalog/product/productPacking (o mesmo que a Lojinha e o pedido de venda usam). Em lote (vários product.code==X com vírgula = OU, lotes de 40, paginado) e, para o que
 // o lote não achou, confere um por um (product.code==X) antes de dizer que não existe no Zen.
 // Se /material/productPacking não responder, usa o estoque (/material/stock).
 let fonteZen = null; // 'packing' | 'stock'
@@ -108,19 +108,23 @@ async function zenLista(token, caminho, filtro) {
 }
 function anotar(achados, registros) {
   for (const reg of registros) {
-    const p = reg.product || reg.productPacking?.product || {};
-    const code = limpa(p.code, 60);
-    if (code && !achados.has(code)) achados.set(code, { maquina: String(p.productProfile?.code || '').toUpperCase() === 'MAQ', descricao: limpa(p.description) || null });
+    // /catalog/product/productPacking: a embalagem tem o mesmo código do produto (code); /material/stock: productPacking.product
+    const p = reg.product || reg.productPacking?.product || reg;
+    const code = limpa(p.code || reg.code, 60);
+    if (code && !achados.has(code)) {
+      const perfil = p.productProfile?.code || reg.product?.productProfile?.code || null;
+      achados.set(code, { maquina: String(perfil || '').toUpperCase() === 'MAQ', perfil, idEmbalagem: reg.product ? reg.id : (reg.productPacking?.id ?? reg.id), descricao: limpa(p.description || reg.description) || null });
+    }
   }
 }
 async function consultar(token, filtroPacking, filtroStock) {
   if (fonteZen !== 'stock') {
-    try { const r = await zenLista(token, '/material/productPacking', filtroPacking); fonteZen = 'packing'; return r; }
+    try { const r = await zenLista(token, '/catalog/product/productPacking', filtroPacking); fonteZen = 'packing'; return r; }
     catch (e) { if (e.status !== 404) throw e; fonteZen = 'stock'; diagnosticoZen.erros.push(e.message); }
   }
   return zenLista(token, '/material/stock', filtroStock);
 }
-async function produtosNoZen(codigos) {
+async function produtosNoZen(codigos, opcoes = {}) {
   const achados = new Map();
   if (!codigos.length) return achados;
   const token = await getToken();
@@ -131,7 +135,7 @@ async function produtosNoZen(codigos) {
   // A primeira consulta decide a fonte (embalagem ou estoque); as outras vão 4 ao mesmo tempo
   const lote0 = lotes.shift();
   // OU do RSQL com vírgula (mesmo formato que o WMS já usa no Zen): (product.code=="a",product.code=="b")
-  const filtros = (lote) => [`(${lote.map((c) => `product.code==${aspas(c)}`).join(',')})`, `(${lote.map((c) => `productPacking.product.code==${aspas(c)}`).join(',')})`];
+  const filtros = (lote) => [`(${lote.map((c) => `code==${aspas(c)}`).join(',')})`, `(${lote.map((c) => `productPacking.product.code==${aspas(c)}`).join(',')})`];
   anotar(achados, await consultar(token, ...filtros(lote0)));
   let p = 0;
   const loteador = async () => { while (p < lotes.length) { const l = lotes[p++]; anotar(achados, await consultar(token, ...filtros(l))); } };
@@ -144,13 +148,33 @@ async function produtosNoZen(codigos) {
     while (k < faltam.length) {
       const c = faltam[k++];
       try {
-        anotar(achados, await consultar(token, `product.code==${aspas(c)}`, `productPacking.product.code==${aspas(c)}`));
+        anotar(achados, await consultar(token, `code==${aspas(c)}`, `productPacking.product.code==${aspas(c)}`));
       } catch (e) { if (diagnosticoZen.erros.length < 5) diagnosticoZen.erros.push(`${c}: ${e.message}`); }
     }
   };
   await Promise.all([trabalhador(), trabalhador(), trabalhador(), trabalhador()]);
   diagnosticoZen.fonte = fonteZen;
   diagnosticoZen.umPorUm = achados.size - diagnosticoZen.emLote;
+  // Perfil do produto (MAQ = máquina): a lista de embalagens pode não trazer; lê o detalhe da embalagem
+  if (opcoes.perfil && fonteZen === 'packing') {
+    const semPerfil = [...achados.entries()].filter(([, v]) => !v.perfil && v.idEmbalagem).slice(0, 300);
+    let j = 0;
+    const det = async () => {
+      while (j < semPerfil.length) {
+        const [code, v] = semPerfil[j++];
+        try {
+          const r = await fetch(`${ZEN_BASE_URL}/catalog/product/productPacking/${v.idEmbalagem}`, {
+            headers: { Accept: 'application/json', Authorization: `Bearer ${token}`, tenant: ZEN_TENANT }, signal: AbortSignal.timeout(20000) });
+          if (!r.ok) throw new Error(`respondeu ${r.status}`);
+          const d = await r.json();
+          const perfil = d?.product?.productProfile?.code || d?.productProfile?.code || null;
+          if (perfil) achados.set(code, { ...v, perfil, maquina: String(perfil).toUpperCase() === 'MAQ' });
+        } catch (e) { if (diagnosticoZen.erros.length < 5) diagnosticoZen.erros.push(`perfil ${code}: ${e.message}`); }
+      }
+    };
+    await Promise.all([det(), det(), det(), det()]);
+    diagnosticoZen.semPerfil = [...achados.values()].filter((v) => !v.perfil).length;
+  }
   return achados;
 }
 
@@ -184,7 +208,7 @@ export async function sincronizarPdm({ simular = false, origem = 'manual', por =
 
     // Só os novos passam pelo Zen
     const conferir = [...new Set([...faltamCatalogo, ...faltamWms])];
-    const zen = await produtosNoZen(conferir);
+    const zen = await produtosNoZen(conferir, { perfil: true });
     const foraDoZen = conferir.filter((c) => !zen.has(c));
 
     // ── Catálogo ──
