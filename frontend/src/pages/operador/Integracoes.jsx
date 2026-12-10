@@ -273,6 +273,7 @@ function SincronizacaoPdm() {
             {semZen.semZen.length > 0 && <button className={botao} onClick={baixarCsv}>Baixar planilha (CSV)</button>}
             <button className={botao} onClick={() => setSemZen(null)}><X size={12} /></button>
           </div>
+          {semZen?.zen && <p className="text-[10px] text-[var(--c-suave)]">Zen: {semZen.zen.fonte === 'stock' ? 'pelo estoque' : 'pelo cadastro de embalagem'} · {semZen.zen.emLote} achado(s) em lote · {semZen.zen.umPorUm} conferido(s) um por um{semZen.zen.erros?.length ? ` · ${semZen.zen.erros.join(' | ')}` : ''}</p>}
           <div className="max-h-80 overflow-auto">
             <table className="w-full text-[11px]">
               <thead><tr className="text-left text-[var(--c-suave)]"><th className="py-1 pr-2">Tipo</th><th className="pr-2">Código</th><th className="pr-2">Descrição</th><th className="pr-2">Situação</th><th>Criado</th></tr></thead>
@@ -290,6 +291,7 @@ function SincronizacaoPdm() {
           <p>Catálogo: <b>{r.catalogo?.criados}</b> novo(s) ({r.catalogo?.maquinas} máquina(s)) · <b>{r.catalogo?.descricoesAtualizadas}</b> descrição(ões) atualizada(s)</p>
           <p>WMS: <b>{r.wms?.criados}</b> novo(s) · <b>{r.wms?.atualizados}</b> atualizado(s) · {r.wms?.ignorados} excluído(s) no WMS (não mexe)</p>
           <p className="text-[var(--c-suave)]">{r.foraDoZen?.total} código(s) do PDM ainda não existem no Zen (entram sozinhos quando existirem).</p>
+          {r?.zen && <p className="text-[10px] text-[var(--c-suave)]">Zen: {r.zen.fonte === 'stock' ? 'pelo estoque' : 'pelo cadastro de embalagem'} · {r.zen.emLote} achado(s) em lote · {r.zen.umPorUm} conferido(s) um por um{r.zen.erros?.length ? ` · ${r.zen.erros.join(' | ')}` : ''}</p>}
           <details><summary className="cursor-pointer text-[var(--c-destaque)]">Ver exemplos</summary>
             <div className="mt-1.5 space-y-1.5">
               {lista('Novos no Catálogo', r.catalogo?.exemplosCriados)}

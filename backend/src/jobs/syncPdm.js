@@ -84,44 +84,73 @@ async function itensDoPdm() {
   return { itens: [...mapa.values()], pecas: pecas.length, produtos: produtos.length };
 }
 
-// ── ZenERP: quais códigos existem (lotes de 80, product.code=in=(...)) ──
+// ── ZenERP: quais códigos existem ──
 // /material/product não existe na API do Zen (404); o cadastro vem pela embalagem do produto
-// (/material/productPacking). Se essa também não responder, usa o estoque (/material/stock),
-// que só enxerga produto com registro de estoque.
+// (/material/productPacking). Em lote (vários product.code==X com vírgula = OU, lotes de 40, paginado) e, para o que
+// o lote não achou, confere um por um (product.code==X) antes de dizer que não existe no Zen.
+// Se /material/productPacking não responder, usa o estoque (/material/stock).
 let fonteZen = null; // 'packing' | 'stock'
-async function zenLista(token, caminho, filtro, max) {
-  const r = await fetch(`${ZEN_BASE_URL}${caminho}?q=${encodeURIComponent(filtro)}&max=${max}`, {
-    headers: { Accept: 'application/json', Authorization: `Bearer ${token}`, tenant: ZEN_TENANT },
-    signal: AbortSignal.timeout(25000),
-  });
-  if (!r.ok) { const e = new Error(`ZenERP ${caminho} respondeu ${r.status}`); e.status = r.status; throw e; }
-  const d = await r.json();
-  return Array.isArray(d) ? d : d?.data || [];
+export const diagnosticoZen = { fonte: null, emLote: 0, umPorUm: 0, erros: [] };
+async function zenLista(token, caminho, filtro) {
+  const todos = [];
+  for (let first = 0; first < 5000; first += 100) {
+    const r = await fetch(`${ZEN_BASE_URL}${caminho}?q=${encodeURIComponent(filtro)}&first=${first}&max=100`, {
+      headers: { Accept: 'application/json', Authorization: `Bearer ${token}`, tenant: ZEN_TENANT },
+      signal: AbortSignal.timeout(25000),
+    });
+    if (!r.ok) { const e = new Error(`ZenERP ${caminho} respondeu ${r.status}`); e.status = r.status; throw e; }
+    const d = await r.json();
+    const lote = Array.isArray(d) ? d : d?.data || [];
+    todos.push(...lote);
+    if (lote.length < 100) break;
+  }
+  return todos;
+}
+function anotar(achados, registros) {
+  for (const reg of registros) {
+    const p = reg.product || reg.productPacking?.product || {};
+    const code = limpa(p.code, 60);
+    if (code && !achados.has(code)) achados.set(code, { maquina: String(p.productProfile?.code || '').toUpperCase() === 'MAQ', descricao: limpa(p.description) || null });
+  }
+}
+async function consultar(token, filtroPacking, filtroStock) {
+  if (fonteZen !== 'stock') {
+    try { const r = await zenLista(token, '/material/productPacking', filtroPacking); fonteZen = 'packing'; return r; }
+    catch (e) { if (e.status !== 404) throw e; fonteZen = 'stock'; diagnosticoZen.erros.push(e.message); }
+  }
+  return zenLista(token, '/material/stock', filtroStock);
 }
 async function produtosNoZen(codigos) {
   const achados = new Map();
   if (!codigos.length) return achados;
   const token = await getToken();
-  for (let i = 0; i < codigos.length; i += 80) {
-    const lote = codigos.slice(i, i + 80);
-    const lista = `(${lote.map((c) => `"${c.replace(/"/g, '')}"`).join(',')})`;
-    let registros = null;
-    if (fonteZen !== 'stock') {
+  const aspas = (c) => `"${c.replace(/"/g, '')}"`;
+  Object.assign(diagnosticoZen, { fonte: null, emLote: 0, umPorUm: 0, erros: [] });
+  const lotes = [];
+  for (let i = 0; i < codigos.length; i += 25) lotes.push(codigos.slice(i, i + 25));
+  // A primeira consulta decide a fonte (embalagem ou estoque); as outras vão 4 ao mesmo tempo
+  const lote0 = lotes.shift();
+  // OU do RSQL com vírgula (mesmo formato que o WMS já usa no Zen): (product.code=="a",product.code=="b")
+  const filtros = (lote) => [`(${lote.map((c) => `product.code==${aspas(c)}`).join(',')})`, `(${lote.map((c) => `productPacking.product.code==${aspas(c)}`).join(',')})`];
+  anotar(achados, await consultar(token, ...filtros(lote0)));
+  let p = 0;
+  const loteador = async () => { while (p < lotes.length) { const l = lotes[p++]; anotar(achados, await consultar(token, ...filtros(l))); } };
+  await Promise.all([loteador(), loteador(), loteador(), loteador()]);
+  diagnosticoZen.emLote = achados.size;
+  // Confirmação um por um do que o lote não achou (até 200 códigos, 4 ao mesmo tempo)
+  const faltam = codigos.filter((c) => !achados.has(c)).slice(0, 200);
+  let k = 0;
+  const trabalhador = async () => {
+    while (k < faltam.length) {
+      const c = faltam[k++];
       try {
-        registros = await zenLista(token, '/material/productPacking', `product.code=in=${lista}`, 1000);
-        fonteZen = 'packing';
-      } catch (e) {
-        if (e.status !== 404 && e.status !== 400) throw e;
-        fonteZen = 'stock';
-      }
+        anotar(achados, await consultar(token, `product.code==${aspas(c)}`, `productPacking.product.code==${aspas(c)}`));
+      } catch (e) { if (diagnosticoZen.erros.length < 5) diagnosticoZen.erros.push(`${c}: ${e.message}`); }
     }
-    if (!registros) registros = await zenLista(token, '/material/stock', `productPacking.product.code=in=${lista}`, 2000);
-    for (const reg of registros) {
-      const p = reg.product || reg.productPacking?.product || {};
-      const code = limpa(p.code, 60);
-      if (code && !achados.has(code)) achados.set(code, { maquina: String(p.productProfile?.code || '').toUpperCase() === 'MAQ', descricao: limpa(p.description) || null });
-    }
-  }
+  };
+  await Promise.all([trabalhador(), trabalhador(), trabalhador(), trabalhador()]);
+  diagnosticoZen.fonte = fonteZen;
+  diagnosticoZen.umPorUm = achados.size - diagnosticoZen.emLote;
   return achados;
 }
 
@@ -203,6 +232,7 @@ export async function sincronizarPdm({ simular = false, origem = 'manual', por =
       },
       wms: resWms,
       foraDoZen: { total: foraDoZen.length, exemplos: foraDoZen.slice(0, 20) },
+      zen: { ...diagnosticoZen },
       segundos: Math.round((Date.now() - inicio) / 100) / 10,
     };
     await query(`INSERT INTO pdm_sync_execucoes (origem, simulado, ok, resultado, por) VALUES ($1, $2, TRUE, $3, $4)`,
@@ -242,21 +272,10 @@ export async function itensPdmSemZen() {
       situacao: p.status || null, criado: p.created_at ? String(p.created_at).slice(0, 10) : null });
   }
   const codigos = [...itens.keys()];
-  const lotes = [];
-  for (let i = 0; i < codigos.length; i += 80) lotes.push(codigos.slice(i, i + 80));
-  const achados = new Set();
-  let proximo = 0;
-  const trabalhador = async () => {
-    while (proximo < lotes.length) {
-      const lote = lotes[proximo++];
-      const z = await produtosNoZen(lote);
-      for (const c of z.keys()) achados.add(c);
-    }
-  };
-  await Promise.all([trabalhador(), trabalhador(), trabalhador(), trabalhador()]);
+  const achados = new Set((await produtosNoZen(codigos)).keys());
   const sem = codigos.filter((c) => !achados.has(c)).map((c) => itens.get(c))
     .sort((a, b) => a.tipo.localeCompare(b.tipo) || String(b.criado || '').localeCompare(String(a.criado || '')));
-  return { totalPdm: codigos.length, noZen: achados.size, semZen: sem };
+  return { totalPdm: codigos.length, noZen: achados.size, semZen: sem, zen: { ...diagnosticoZen } };
 }
 
 // ── Rotas (só admin) ──
