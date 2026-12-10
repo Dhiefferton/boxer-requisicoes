@@ -9,7 +9,7 @@ import { PageHeader } from '../components/PageHeader'
 import { Card } from '../components/Card'
 import { useToast } from '../components/Toast'
 import {
-  calcular, sugerirVeiculo, arrumar, fmt, APROVEITAMENTO,
+  calcular, sugerirVeiculo, arrumar, fmt,
   type Bau, type Arrumacao, type ItemCubagem, type ProdutoMedidas, type Resultado,
 } from '../lib/cubagem'
 
@@ -119,7 +119,7 @@ export function Cubagem() {
 
   return (
     <div>
-      <PageHeader title="Cubagem da carga" subtitle={`Informe os produtos e veja se cabem no baú. Usa as medidas do cadastro do WMS e ${Math.round(APROVEITAMENTO * 100)}% do volume do baú.`} />
+      <PageHeader title="Cubagem da carga" subtitle="Informe os produtos e veja se cabem no baú. Usa as medidas do cadastro do WMS e a arrumação real (pilhas em pé, com o espaço morto da carga mista)." />
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         <div className="space-y-4 min-w-0">
@@ -405,18 +405,18 @@ function PainelResultado({ resultado: r, veiculo, itens, pendente, sugestao, aoU
   else if (pendente) aviso = <p className="text-sm text-slate-500">Lendo as medidas no WMS…</p>
   else if (r.bloqueado) aviso = <p className="flex items-center gap-1.5 text-sm font-semibold text-red-600 dark:text-red-400"><XCircle size={16} /> Cálculo bloqueado: falta medida no WMS.</p>
   else if (!veiculo?.bau) aviso = <p className="flex items-center gap-1.5 text-sm text-amber-600 dark:text-amber-400"><AlertTriangle size={16} /> Cadastre as medidas do baú deste veículo.</p>
-  else if (r.cabe) aviso = <p className="flex items-center gap-1.5 text-sm font-semibold text-emerald-600 dark:text-emerald-400"><CheckCircle2 size={16} /> Cabe. Quem limita é o {r.limitante} ({fmt(r.limitante === 'peso' ? r.pctPeso : r.pctVolume, 0)}%). Sobram {fmt(r.sobraM3)} m³ e {fmt(r.sobraKg, 0)} kg.</p>
-  else aviso = <p className="flex items-center gap-1.5 text-sm font-semibold text-red-600 dark:text-red-400"><XCircle size={16} /> Não cabe{r.linhas.some((l) => l.naoPassa) ? ': tem volume maior que o baú' : `: passou do ${r.limitante}`}.</p>
+  else if (r.cabe) aviso = <p className="flex items-center gap-1.5 text-sm font-semibold text-emerald-600 dark:text-emerald-400"><CheckCircle2 size={16} /> Cabe. Quem limita é o {r.limitante === 'peso' ? 'peso' : 'espaço'} ({fmt(r.limitante === 'peso' ? r.pctPeso : r.pctComprimento, 0)}%). Sobram {fmt(r.sobraM3)} m³ livres no fundo do baú e {fmt(r.sobraKg, 0)} kg.</p>
+  else aviso = <p className="flex items-center gap-1.5 text-sm font-semibold text-red-600 dark:text-red-400"><XCircle size={16} /> Não cabe{r.linhas.some((l) => l.naoPassa) ? ': tem volume maior que o baú' : (r.pctPeso ?? 0) > 100 ? ': passou da carga útil' : ': a arrumação passa do comprimento do baú'}.</p>
   const mostrarNumeros = itens > 0 && !pendente && !r.bloqueado
   return (
     <Card className="p-4 sm:p-5">
-      <p className="mb-3 text-xs text-slate-500 dark:text-slate-400">{veiculo ? `${veiculo.placa} · ${veiculo.modelo}` : 'Sem veículo'}{r.capacidadeM3 != null && ` · usa ${fmt(r.capacidadeM3)} m³ (${Math.round(APROVEITAMENTO * 100)}% do baú)`}</p>
+      <p className="mb-3 text-xs text-slate-500 dark:text-slate-400">{veiculo ? `${veiculo.placa} · ${veiculo.modelo}` : 'Sem veículo'}{r.capacidadeM3 != null && ` · baú de ${fmt(r.capacidadeM3)} m³`}</p>
       <div className="grid grid-cols-2 gap-2">
         <div className="rounded-xl bg-slate-50 dark:bg-navy-900 p-3">
-          <p className="text-xs text-slate-500">Volume</p>
-          <p className="text-xl font-bold text-slate-900 dark:text-white">{mostrarNumeros ? `${fmt(r.volumeM3)} m³` : '—'}</p>
-          <Barra pct={mostrarNumeros ? r.pctVolume : null} />
-          <p className="mt-1 text-[11px] text-slate-500">{mostrarNumeros && r.pctVolume != null ? `${fmt(r.pctVolume, 0)}% do baú` : ' '}</p>
+          <p className="text-xs text-slate-500">Espaço no baú (arrumação)</p>
+          <p className="text-xl font-bold text-slate-900 dark:text-white">{mostrarNumeros && r.comprimentoUsadoM != null ? `${fmt(r.comprimentoUsadoM)} m` : '—'}</p>
+          <Barra pct={mostrarNumeros ? r.pctComprimento : null} />
+          <p className="mt-1 text-[11px] text-slate-500">{mostrarNumeros && r.pctComprimento != null ? `${fmt(r.pctComprimento, 0)}% do comprimento` : ' '}</p>
         </div>
         <div className="rounded-xl bg-slate-50 dark:bg-navy-900 p-3">
           <p className="text-xs text-slate-500">Peso</p>
@@ -425,6 +425,9 @@ function PainelResultado({ resultado: r, veiculo, itens, pendente, sugestao, aoU
           <p className="mt-1 text-[11px] text-slate-500">{mostrarNumeros && r.pctPeso != null ? `${fmt(r.pctPeso, 0)}% da carga útil` : ' '}</p>
         </div>
       </div>
+      {mostrarNumeros && r.ocupadoM3 != null && (
+        <p className="mt-2 text-[11px] text-slate-500">Carga {fmt(r.volumeM3)} m³ + espaço morto {fmt(r.espacoMortoM3)} m³ = {fmt(r.ocupadoM3)} m³ ocupados de {fmt(r.capacidadeM3)} m³</p>
+      )}
       <div className="mt-3">{aviso}</div>
       {sugestao && (
         <p className="mt-2 text-xs text-slate-600 dark:text-slate-300">Menor veículo da frota que leva tudo: <b>{sugestao.placa}</b> ({sugestao.modelo}).{' '}
@@ -447,7 +450,7 @@ function imprimir(r: Resultado, v: VeiculoCub | null, nota: string | null, arr: 
 <p>${new Date().toLocaleString('pt-BR')}${nota ? ` · NF de importação ${esc(nota)}` : ''}</p>
 <p>Veículo: ${esc(v?.placa)} · ${esc(v?.modelo)}${b ? ` · baú ${fmt(b.comprimentoM)} × ${fmt(b.larguraM)} × ${fmt(b.alturaM)} m · carga útil ${fmt(b.cargaUtilKg, 0)} kg` : ''}</p>
 <table><thead><tr><th>Código</th><th>Descrição</th><th class="n">Qtd</th><th>Embalagem</th><th class="n">Peso (kg)</th><th class="n">m³</th></tr></thead><tbody>${linhas}</tbody></table>
-<p class="res">Total: ${fmt(r.volumeM3)} m³ (${fmt(r.pctVolume, 0)}% de ${fmt(r.capacidadeM3)} m³ = ${Math.round(APROVEITAMENTO * 100)}% do baú) · ${fmt(r.pesoKg, 0)} kg (${fmt(r.pctPeso, 0)}% da carga útil)</p>
+<p class="res">Espaço: ${fmt(r.comprimentoUsadoM)} m de ${fmt(b?.comprimentoM)} m do baú (${fmt(r.pctComprimento, 0)}%) · carga ${fmt(r.volumeM3)} m³ + espaço morto ${fmt(r.espacoMortoM3)} m³ · ${fmt(r.pesoKg, 0)} kg (${fmt(r.pctPeso, 0)}% da carga útil)</p>
 <p class="res">${r.cabe ? 'CABE' : 'NÃO CABE'}</p>
 ${arr ? `<p>Arrumação aproximada (pilhas por produto, da cabine para a porta): usa ${fmt(arr.comprimentoUsadoCm / 100)} m de ${fmt(arr.comprimentoBauCm / 100)} m do baú · ${fmt(arr.pctPiso, 0)}% do piso${arr.cabe ? '' : ' · NÃO CABE nesta arrumação'}</p>` : ''}
 <script>window.onload=function(){window.print()}<\/script></body></html>`)
@@ -500,7 +503,7 @@ export function VistaDeCima({ arrumacao: a }: { arrumacao: Arrumacao | null }) {
           </p>
         ))}
       </div>
-      <p className="mt-2 text-[11px] text-slate-400">Arrumação aproximada: empilha cada produto até a altura do baú e coloca um produto atrás do outro, da cabine para a porta.</p>
+      <p className="mt-2 text-[11px] text-slate-400">Arrumação: cada produto empilhado em pé até a altura do baú (máquina nunca deitada), um produto atrás do outro, da cabine para a porta. É ela que decide se cabe.</p>
     </Card>
   )
 }

@@ -1,10 +1,14 @@
 // Conta da Cubagem (Frotas › Cubagem, 10/12/2026).
 // Regras combinadas com o Dhiefferton:
-//  • aproveitamento do baú: 90% do volume interno;
+//  • 10/12/2026: cabe / não cabe vem da ARRUMAÇÃO no baú (pilhas por produto, vista de cima), que conta
+//    o espaço morto (vãos entre volumes de tamanhos diferentes e topo das pilhas) da carga mista;
+//    o volume da carga é só informação;
+//  • máquinas sempre em pé: empilhadas na vertical, nunca deitadas (a altura nunca gira);
 //  • item com caixa secundária: caixas cheias com a medida/peso da caixa + o resto como unidades soltas;
 //  • faltou medida (ou o produto não está no WMS): BLOQUEIA a conta;
 //  • pode empilhar; no piso a caixa pode girar (comprimento × largura), a altura não muda.
 
+/** Antigo: aproveitamento fixo do volume (não decide mais o cabe / não cabe). */
 export const APROVEITAMENTO = 0.9
 
 export interface Medida { comprimentoCm: number | null; larguraCm: number | null; alturaCm: number | null; pesoKg: number | null }
@@ -36,10 +40,15 @@ export interface Resultado {
   capacidadeM3: number | null
   pctVolume: number | null
   pctPeso: number | null
-  limitante: 'volume' | 'peso' | null
+  limitante: 'espaco' | 'peso' | null
   cabe: boolean | null
   sobraM3: number | null
   sobraKg: number | null
+  /** Arrumação: comprimento do baú usado, volume ocupado (com espaço morto) e o espaço morto. */
+  comprimentoUsadoM: number | null
+  pctComprimento: number | null
+  ocupadoM3: number | null
+  espacoMortoM3: number | null
 }
 
 const ok = (v: number | null | undefined) => typeof v === 'number' && v > 0
@@ -80,17 +89,25 @@ export function calcular(itens: ItemCubagem[], medidas: Map<string, ProdutoMedid
   const volumeM3 = linhas.reduce((a, l) => a + l.volumeM3, 0)
   const pesoKg = linhas.reduce((a, l) => a + l.pesoKg, 0)
   if (bloqueado || !bau || !linhas.length) {
-    return { linhas, bloqueado, volumeM3, pesoKg, capacidadeM3: null, pctVolume: null, pctPeso: null, limitante: null, cabe: null, sobraM3: null, sobraKg: null }
+    return { linhas, bloqueado, volumeM3, pesoKg, capacidadeM3: null, pctVolume: null, pctPeso: null, limitante: null, cabe: null, sobraM3: null, sobraKg: null,
+      comprimentoUsadoM: null, pctComprimento: null, ocupadoM3: null, espacoMortoM3: null }
   }
-  const capacidadeM3 = bau.comprimentoM * bau.larguraM * bau.alturaM * APROVEITAMENTO
+  const capacidadeM3 = bau.comprimentoM * bau.larguraM * bau.alturaM
   const pctVolume = (volumeM3 / capacidadeM3) * 100
   const pctPeso = (pesoKg / bau.cargaUtilKg) * 100
-  const limitante = pctVolume >= pctPeso ? 'volume' : 'peso'
-  const cabe = pctVolume <= 100 && pctPeso <= 100 && !linhas.some((l) => l.naoPassa)
-  return { linhas, bloqueado, volumeM3, pesoKg, capacidadeM3, pctVolume, pctPeso, limitante, cabe, sobraM3: capacidadeM3 - volumeM3, sobraKg: bau.cargaUtilKg - pesoKg }
+  const arr = arrumar(linhas, medidas, bau)
+  const comprimentoUsadoM = arr ? arr.comprimentoUsadoCm / 100 : null
+  const pctComprimento = arr ? (arr.comprimentoUsadoCm / arr.comprimentoBauCm) * 100 : null
+  const ocupadoM3 = comprimentoUsadoM != null ? Math.min(comprimentoUsadoM, bau.comprimentoM) * bau.larguraM * bau.alturaM : null
+  const espacoMortoM3 = ocupadoM3 != null ? Math.max(0, Math.min(comprimentoUsadoM as number, bau.comprimentoM) * bau.larguraM * bau.alturaM - volumeM3) : null
+  const limitante = (pctComprimento ?? 0) >= pctPeso ? 'espaco' : 'peso'
+  const cabe = !!arr && arr.cabe && pctPeso <= 100 && !linhas.some((l) => l.naoPassa)
+  return { linhas, bloqueado, volumeM3, pesoKg, capacidadeM3, pctVolume, pctPeso, limitante, cabe,
+    sobraM3: ocupadoM3 != null ? capacidadeM3 - ocupadoM3 : null, sobraKg: bau.cargaUtilKg - pesoKg,
+    comprimentoUsadoM, pctComprimento, ocupadoM3, espacoMortoM3 }
 }
 
-/** Menor veículo (por volume do baú) que leva a carga inteira. */
+/** Menor veículo (por volume do baú) que leva a carga inteira (pela arrumação). */
 export function sugerirVeiculo<T extends { id: string; placa: string; bau: Bau | null }>(
   veiculos: T[], itens: ItemCubagem[], medidas: Map<string, ProdutoMedidas>,
 ): T | null {
