@@ -84,23 +84,42 @@ async function itensDoPdm() {
   return { itens: [...mapa.values()], pecas: pecas.length, produtos: produtos.length };
 }
 
-// ── ZenERP: quais códigos existem (lotes de 80, code=in=(...)) ──
+// ── ZenERP: quais códigos existem (lotes de 80, product.code=in=(...)) ──
+// /material/product não existe na API do Zen (404); o cadastro vem pela embalagem do produto
+// (/material/productPacking). Se essa também não responder, usa o estoque (/material/stock),
+// que só enxerga produto com registro de estoque.
+let fonteZen = null; // 'packing' | 'stock'
+async function zenLista(token, caminho, filtro, max) {
+  const r = await fetch(`${ZEN_BASE_URL}${caminho}?q=${encodeURIComponent(filtro)}&max=${max}`, {
+    headers: { Accept: 'application/json', Authorization: `Bearer ${token}`, tenant: ZEN_TENANT },
+    signal: AbortSignal.timeout(25000),
+  });
+  if (!r.ok) { const e = new Error(`ZenERP ${caminho} respondeu ${r.status}`); e.status = r.status; throw e; }
+  const d = await r.json();
+  return Array.isArray(d) ? d : d?.data || [];
+}
 async function produtosNoZen(codigos) {
   const achados = new Map();
   if (!codigos.length) return achados;
   const token = await getToken();
   for (let i = 0; i < codigos.length; i += 80) {
     const lote = codigos.slice(i, i + 80);
-    const filtro = `code=in=(${lote.map((c) => `"${c.replace(/"/g, '')}"`).join(',')})`;
-    const r = await fetch(`${ZEN_BASE_URL}/material/product?q=${encodeURIComponent(filtro)}&max=200`, {
-      headers: { Accept: 'application/json', Authorization: `Bearer ${token}`, tenant: ZEN_TENANT },
-      signal: AbortSignal.timeout(25000),
-    });
-    if (!r.ok) throw new Error(`ZenERP /material/product respondeu ${r.status}`);
-    const d = await r.json();
-    for (const p of (Array.isArray(d) ? d : d?.data || [])) {
+    const lista = `(${lote.map((c) => `"${c.replace(/"/g, '')}"`).join(',')})`;
+    let registros = null;
+    if (fonteZen !== 'stock') {
+      try {
+        registros = await zenLista(token, '/material/productPacking', `product.code=in=${lista}`, 1000);
+        fonteZen = 'packing';
+      } catch (e) {
+        if (e.status !== 404 && e.status !== 400) throw e;
+        fonteZen = 'stock';
+      }
+    }
+    if (!registros) registros = await zenLista(token, '/material/stock', `productPacking.product.code=in=${lista}`, 2000);
+    for (const reg of registros) {
+      const p = reg.product || reg.productPacking?.product || {};
       const code = limpa(p.code, 60);
-      if (code) achados.set(code, { maquina: String(p.productProfile?.code || '').toUpperCase() === 'MAQ', descricao: limpa(p.description) || null });
+      if (code && !achados.has(code)) achados.set(code, { maquina: String(p.productProfile?.code || '').toUpperCase() === 'MAQ', descricao: limpa(p.description) || null });
     }
   }
   return achados;
