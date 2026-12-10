@@ -71,6 +71,7 @@ export const MODULOS = [
       { chave: 'frotas_motoristas', base: 'frotas', caminho: '/motoristas', nome: 'Motoristas', desc: 'Cadastro de motoristas', icone: 'motoristas' },
       { chave: 'frotas_combustivel', base: 'frotas', caminho: '/combustivel', nome: 'Combustível', desc: 'Abastecimentos', icone: 'combustivel' },
       { chave: 'frotas_custo', base: 'frotas', caminho: '/custo-viagem', nome: 'Custo de viagem', desc: 'Frota × transportadora', icone: 'custo' },
+      { chave: 'frotas_cubagem', base: 'frotas', caminho: '/cubagem', nome: 'Cubagem', desc: 'Carga × baú do caminhão', icone: 'produtos' },
       { chave: 'frotas_manutencao', base: 'frotas', caminho: '/manutencao', nome: 'Manutenção', desc: 'Revisões e consertos', icone: 'manutencao' },
       { chave: 'frotas_documentos', base: 'frotas', caminho: '/documentos', nome: 'Documentos', desc: 'Licenciamento e seguros', icone: 'documentos' },
       { chave: 'frotas_checklist', base: 'frotas', caminho: '/checklist', nome: 'Checklist', desc: 'Conferência do veículo', icone: 'checklist' },

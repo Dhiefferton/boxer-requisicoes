@@ -11,6 +11,7 @@ import {
   FileText,
   ClipboardCheck,
   BarChart3,
+  Package,
   type LucideIcon,
 } from 'lucide-react'
 import type { Usuario } from '../types'
@@ -42,6 +43,7 @@ export const navItems: NavItem[] = [
   { label: 'Motoristas', path: '/motoristas', icon: UserRound, perfis: ['gestor'] },
   { label: 'Combustível', path: '/combustivel', icon: Fuel, perfis: ['gestor'] },
   { label: 'Custo de Viagem', path: '/custo-viagem', icon: Calculator, perfis: ['gestor'] },
+  { label: 'Cubagem', path: '/cubagem', icon: Package, perfis: ['gestor', 'operador', 'operador_comex'] },
   { label: 'Manutenção', path: '/manutencao', icon: Wrench, perfis: ['gestor'] },
   { label: 'Documentos', path: '/documentos', icon: FileText, perfis: ['gestor'] },
   { label: 'Checklist', path: '/checklist', icon: ClipboardCheck, perfis: ['gestor'] },

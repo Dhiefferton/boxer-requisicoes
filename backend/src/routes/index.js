@@ -1,3 +1,4 @@
+import { cubagemVeiculos, salvarBau, cubagemProdutos, cubagemMedidas, cubagemNotas, cubagemItensNota, listarSimulacoes, verSimulacao, salvarSimulacao } from '../controllers/frotasCubagemController.js';
 ﻿import { listarFornecedores, criarFornecedor, editarFornecedor, excluirFornecedor, fornecedoresPorMaterial, vincularFornecedor, desvincularFornecedor, fornecedorZen } from '../controllers/fornecedoresController.js';
 import { resumoInicio, buscaInicio } from '../controllers/inicioController.js';
 import { Router } from 'express';
@@ -96,6 +97,16 @@ const limiteSso = rateLimit({ windowMs: 60 * 1000, max: 60, standardHeaders: tru
 router.post('/sso/codigo', autenticar, gerarCodigoSso);
 router.post('/sso/trocar', limiteSso, trocarCodigoSso);
 router.get('/frotas/nota', autenticar, notaFrotas);
+// ── Frotas › Cubagem (10/12/2026): baú dos veículos, simulações e medidas do WMS
+router.get('/frotas/cubagem/veiculos', autenticar, cubagemVeiculos);
+router.put('/frotas/cubagem/veiculos/:id/bau', autenticar, salvarBau);
+router.get('/frotas/cubagem/produtos', autenticar, cubagemProdutos);
+router.post('/frotas/cubagem/medidas', autenticar, cubagemMedidas);
+router.get('/frotas/cubagem/notas', autenticar, cubagemNotas);
+router.get('/frotas/cubagem/notas/:id/itens', autenticar, cubagemItensNota);
+router.get('/frotas/cubagem/simulacoes', autenticar, listarSimulacoes);
+router.get('/frotas/cubagem/simulacoes/:id', autenticar, verSimulacao);
+router.post('/frotas/cubagem/simulacoes', autenticar, salvarSimulacao);
 
 // ── Recuperação de senha por e-mail (público)
 const limiteRecuperacao = rateLimit({ windowMs: 15 * 60 * 1000, max: 10, standardHeaders: true, legacyHeaders: false,

@@ -13,6 +13,7 @@ import { Veiculos } from './pages/Veiculos'
 import { Motoristas } from './pages/Motoristas'
 import { Combustivel } from './pages/Combustivel'
 import { CustoViagem } from './pages/CustoViagem'
+import { Cubagem } from './pages/Cubagem'
 import { Manutencao } from './pages/Manutencao'
 import { Documentos } from './pages/Documentos'
 import { Checklist } from './pages/Checklist'
@@ -35,6 +36,7 @@ export default function FrotasApp() {
                 <Route path="motoristas" element={<Motoristas />} />
                 <Route path="combustivel" element={<Combustivel />} />
                 <Route path="custo-viagem" element={<CustoViagem />} />
+                <Route path="cubagem" element={<Cubagem />} />
                 <Route path="manutencao" element={<Manutencao />} />
                 <Route path="documentos" element={<Documentos />} />
                 <Route path="checklist" element={<Checklist />} />
