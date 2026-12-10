@@ -16,6 +16,7 @@ import logoBoxer from '../../assets/logo-boxer.svg';
 import BarraTopo from './BarraTopo';
 import SidebarBoxer, { LARGURA_SIDEBAR } from './SidebarBoxer';
 import { useSidebarNova } from '../../utils/menuSistema';
+import { useTema } from '../../context/TemaContext';
 
 // Sem barra lateral em nenhuma tela: a navegação é pela faixa do topo (BarraTopo) e pela tela Início
 export default function AppLayout({ children }) {
@@ -46,6 +47,8 @@ export default function AppLayout({ children }) {
   // Sidebar nova (em teste, só o dono): no computador troca a barra do topo pela sidebar no
   // estilo do WMS. No celular nada muda. Recolhida/aberta fica lembrada neste navegador.
   const sidebarNova = useSidebarNova();
+  const { tema } = useTema();
+  const [gavetaAberta, setGavetaAberta] = useState(false);
   const [sbRecolhida, setSbRecolhida] = useState(() => { try { return localStorage.getItem('boxer_sidebar_nova') === '1'; } catch { return false; } });
   function alternarSbNova() {
     setSbRecolhida(v => { try { localStorage.setItem('boxer_sidebar_nova', v ? '0' : '1'); } catch { /* ignora */ } return !v; });
@@ -83,6 +86,8 @@ export default function AppLayout({ children }) {
   if (usuario?.perfil === 'admin') navItems.push({ to: '/construtor', icon: LayoutGrid, label: 'Construtor de telas', tela: 'telas' });
   // Tela aberta com "Só ver": aviso no topo (o servidor bloqueia salvar/mover/criar/excluir)
   const { pathname } = useLocation();
+  // Celular: fecha a gaveta do menu ao trocar de tela
+  useEffect(() => { setGavetaAberta(false); }, [pathname]);
   // Coletor do WMS no celular: tela cheia, sem a barra inferior (o coletor tem o próprio voltar; o menu fica no topo)
   const noColetor = pathname.startsWith('/wms/coletor');
   const telaAtual = telaDaRota(pathname);
@@ -160,14 +165,37 @@ export default function AppLayout({ children }) {
         <SidebarBoxer recolhida={sbRecolhida} onRecolher={alternarSbNova} onSair={handleLogout}
           carrinho={usuario?.perfil === 'colaborador' ? { total: totalItens, abrir: () => setCartOpen(true) } : null} />
       )}
+      {/* Celular: a mesma sidebar do computador, como gaveta (botão ☰ da barra do topo) */}
+      {sidebarNova && (
+        <SidebarBoxer celular aberta={gavetaAberta} onFechar={() => setGavetaAberta(false)} onSair={handleLogout}
+          carrinho={usuario?.perfil === 'colaborador' ? { total: totalItens, abrir: () => setCartOpen(true) } : null} />
+      )}
 
       <div className={`flex-1 flex flex-col min-w-0 ${sidebarNova ? (sbRecolhida ? LARGURA_SIDEBAR.recolhida : LARGURA_SIDEBAR.aberta) : semMenu ? '' : recolhida ? 'md:pl-16' : 'md:pl-56'}`}>
 
       {/* ── Header (celular) ────────────────────────────────── */}
-      {semMenu && (
-        <div className={`sticky top-0 z-40 ${sidebarNova ? 'md:hidden' : ''}`}>
+      {semMenu && !sidebarNova && (
+        <div className="sticky top-0 z-40">
           <BarraTopo onSair={handleLogout} carrinho={usuario?.perfil === 'colaborador' ? { total: totalItens, abrir: () => setCartOpen(true) } : null} />
         </div>
+      )}
+      {/* Celular com a sidebar nova: barra do topo na mesma cor da sidebar (☰ + logo), igual ao computador */}
+      {sidebarNova && (
+        <header className="md:hidden sticky top-0 z-40 text-white pt-[env(safe-area-inset-top)]" style={{ background: tema === 'claro' ? '#0f172a' : '#080b12' }}>
+          <div className="h-14 px-2 flex items-center gap-1.5">
+            <button onClick={() => setGavetaAberta(true)} aria-label="Abrir menu" className="p-2.5 rounded-lg text-white/80 hover:text-white hover:bg-white/[0.08]"><Menu size={22} /></button>
+            <NavLink to="/inicio" className="flex items-center gap-2 min-w-0">
+              <img src={logoBoxer} alt="Boxer" className="w-7 h-7 shrink-0" />
+              <span className="font-semibold text-[15px] truncate">Boxer Operações</span>
+            </NavLink>
+            {usuario?.perfil === 'colaborador' && (
+              <button onClick={() => setCartOpen(true)} aria-label="Carrinho" className="ml-auto relative p-2.5 rounded-lg text-white/80 hover:text-white hover:bg-white/[0.08]">
+                <ShoppingCart size={20} />
+                {totalItens > 0 && <span className="absolute top-1 right-1 w-4 h-4 bg-[#0005e1] rounded-full text-white text-[10px] font-bold flex items-center justify-center">{totalItens > 9 ? '9+' : totalItens}</span>}
+              </button>
+            )}
+          </div>
+        </header>
       )}
       {!semMenu && <header className={`md:hidden sticky top-0 z-40 bg-[var(--c-fundo)]/95 backdrop-blur border-b border-[var(--c-borda)]`}>
         <div className="w-full px-3 sm:px-4 md:px-6 h-14 flex items-center justify-between gap-3">
@@ -250,7 +278,7 @@ export default function AppLayout({ children }) {
       </main>
 
       {/* Nav inferior mobile */}
-      <nav className={`${noColetor ? 'hidden' : 'md:hidden'} sticky bottom-0 z-40 bg-[var(--c-fundo)]/95 backdrop-blur border-t border-[var(--c-borda)] pb-[env(safe-area-inset-bottom)]`}>
+      <nav className={`${noColetor || sidebarNova ? 'hidden' : 'md:hidden'} sticky bottom-0 z-40 bg-[var(--c-fundo)]/95 backdrop-blur border-t border-[var(--c-borda)] pb-[env(safe-area-inset-bottom)]`}>
         <div className="flex items-stretch px-1 py-1.5">
           {navInferior.map(({ to, icon: Icon, label, fim }) => (
             <NavLink key={to} to={to} end={!!fim} onClick={() => setMenuOpen(false)}

@@ -137,7 +137,8 @@ export default function InicioNovo() {
       </div>
 
       {/* Telas - com a sidebar nova (computador) os cards saem do centro; no celular continuam */}
-      <div className={sidebarNova ? 'md:hidden' : undefined}>
+      {/* Com a sidebar nova (computador e celular) as telas ficam no menu; o Início mostra só o desempenho */}
+      <div className={sidebarNova ? 'hidden' : undefined}>
         <div className="flex items-end gap-6 border-b border-[var(--c-borda)] mb-4">
           {[['telas', 'Telas'], ['favoritas', 'Favoritas']].map(([k, t]) => (
             <button key={k} onClick={() => setAba(k)}

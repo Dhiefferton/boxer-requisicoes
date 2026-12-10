@@ -4,7 +4,7 @@
 // Estilo da sidebar do Boxer WMS, na cor da barra do Painel Logístico (#0f172a no tema
 // claro, #080b12 no escuro), grupos que abrem e fecham, busca (Ctrl K),
 // favoritas, usuário no rodapé e botão de recolher (só ícones).
-// Só computador (md+); no celular continua a barra do topo + nav de baixo.
+// Computador: fixa à esquerda. Celular (10/12/2026): a MESMA sidebar abre como gaveta pelo botão ☰ da barra do topo.
 // ============================================================
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
@@ -25,7 +25,9 @@ export const LARGURA_SIDEBAR = { aberta: 'md:pl-60', recolhida: 'md:pl-16' };
 function lerJson(chave, padrao) { try { return JSON.parse(localStorage.getItem(chave) || 'null') ?? padrao; } catch { return padrao; } }
 function gravar(chave, v) { try { localStorage.setItem(chave, JSON.stringify(v)); } catch { /* sem storage */ } }
 
-export default function SidebarBoxer({ recolhida, onRecolher, onSair, carrinho }) {
+export default function SidebarBoxer({ recolhida: recolhidaProp, onRecolher, onSair, carrinho, celular = false, aberta = false, onFechar }) {
+  // Celular: gaveta sempre aberta por inteiro (nunca recolhida)
+  const recolhida = celular ? false : recolhidaProp;
   const { usuario } = useAuth();
   const { tema, alternarTema } = useTema();
   const navigate = useNavigate();
@@ -72,11 +74,12 @@ export default function SidebarBoxer({ recolhida, onRecolher, onSair, carrinho }
   }, [pathname, todosGrupos.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const alternarGrupo = (k) => setAbertos(a => { const n = { ...a, [k]: !a[k] }; gravar('boxer_sidebar_grupos', n); return n; });
 
-  const abrir = (i) => navigate(i.rota);
+  const abrir = (i) => { navigate(i.rota); if (celular) onFechar?.(); };
 
   // Busca (Ctrl K): telas + registros (cliente, CPF/CNPJ, NS, pedido, NF), igual à barra do topo
   const [buscando, setBuscando] = useState(false);
   useEffect(() => {
+    if (celular) return undefined; // o atalho Ctrl K fica só com a sidebar do computador
     const f = (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setBuscando(true); } };
     window.addEventListener('keydown', f);
     return () => window.removeEventListener('keydown', f);
@@ -119,9 +122,13 @@ export default function SidebarBoxer({ recolhida, onRecolher, onSair, carrinho }
 
   return (
     <>
+      {celular && aberta && <div className="md:hidden fixed inset-0 z-50 bg-black/50" onClick={onFechar} aria-hidden="true" />}
       <aside style={{ background: fundo }}
-        className={`hidden md:flex fixed inset-y-0 left-0 z-40 flex-col text-white transition-[width] duration-200 ${recolhida ? 'w-16' : 'w-60'}`}>
-        <NavLink to="/inicio" title="Ir para o início"
+        className={celular
+          ? `md:hidden fixed inset-y-0 left-0 z-50 flex flex-col text-white w-[82vw] max-w-[300px] shadow-2xl transition-transform duration-200 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] ${aberta ? 'translate-x-0' : '-translate-x-full'}`
+          : `hidden md:flex fixed inset-y-0 left-0 z-40 flex-col text-white transition-[width] duration-200 ${recolhida ? 'w-16' : 'w-60'}`}
+        aria-hidden={celular && !aberta ? true : undefined}>
+        <NavLink to="/inicio" onClick={() => celular && onFechar?.()} title="Ir para o início"
           className={`h-14 flex items-center gap-2.5 border-b border-white/[0.08] shrink-0 ${recolhida ? 'justify-center' : 'px-4'}`}>
           <img src={logoBoxer} alt="Boxer" className="w-8 h-8 shrink-0" />
           {!recolhida && <span className="font-semibold text-[15px] text-white truncate">Boxer Operações</span>}
@@ -133,11 +140,11 @@ export default function SidebarBoxer({ recolhida, onRecolher, onSair, carrinho }
             <Search size={recolhida ? 18 : 16} className="shrink-0" />
             {!recolhida && <span className="flex-1">Buscar</span>}
           </div>
-          <NavLink to="/inicio" title={recolhida ? 'Início' : undefined} className={({ isActive }) => `${base} ${corItem(isActive)}`}>
+          <NavLink to="/inicio" onClick={() => celular && onFechar?.()} title={recolhida ? 'Início' : undefined} className={({ isActive }) => `${base} ${corItem(isActive)}`}>
             <Home size={recolhida ? 18 : 16} className="shrink-0" />{!recolhida && <span>Início</span>}
           </NavLink>
           {carrinho && (
-            <div className={`${base} ${corItem(false)} cursor-pointer relative`} role="button" tabIndex={0} onClick={carrinho.abrir} title={recolhida ? 'Carrinho' : undefined}>
+            <div className={`${base} ${corItem(false)} cursor-pointer relative`} role="button" tabIndex={0} onClick={() => { carrinho.abrir(); if (celular) onFechar?.(); }} title={recolhida ? 'Carrinho' : undefined}>
               <ShoppingCart size={recolhida ? 18 : 16} className="shrink-0" />
               {!recolhida && <span className="flex-1">Carrinho</span>}
               {carrinho.total > 0 && <span className={`bg-[#0005e1] text-white text-[10px] font-bold rounded-full px-1.5 ${recolhida ? 'absolute top-0.5 right-1.5' : ''}`}>{carrinho.total > 9 ? '9+' : carrinho.total}</span>}
@@ -212,15 +219,19 @@ export default function SidebarBoxer({ recolhida, onRecolher, onSair, carrinho }
           <div className={`flex items-center ${recolhida ? 'flex-col gap-1' : 'gap-1'}`}>
             {[
               { t: tema === 'claro' ? 'Modo escuro' : 'Modo claro', I: tema === 'claro' ? Moon : Sun, f: alternarTema },
-              { t: 'Trocar senha', I: Lock, f: () => navigate('/minha-senha') },
+              { t: 'Trocar senha', I: Lock, f: () => { navigate('/minha-senha'); if (celular) onFechar?.(); } },
               { t: 'Sair', I: LogOut, f: onSair },
             ].map(b => (
               <button key={b.t} onClick={b.f} title={b.t} aria-label={b.t} className="p-2 rounded-lg text-white/60 hover:text-white hover:bg-white/[0.07]"><b.I size={16} /></button>
             ))}
-            <button onClick={onRecolher} title={recolhida ? 'Abrir menu' : 'Recolher menu'} aria-label={recolhida ? 'Abrir menu' : 'Recolher menu'}
-              className={`p-2 rounded-lg text-white/60 hover:text-white hover:bg-white/[0.07] ${recolhida ? '' : 'ml-auto'}`}>
-              {recolhida ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
-            </button>
+            {celular ? (
+              <button onClick={onFechar} title="Fechar menu" aria-label="Fechar menu" className="p-2 rounded-lg text-white/60 hover:text-white hover:bg-white/[0.07] ml-auto"><X size={16} /></button>
+            ) : (
+              <button onClick={onRecolher} title={recolhida ? 'Abrir menu' : 'Recolher menu'} aria-label={recolhida ? 'Abrir menu' : 'Recolher menu'}
+                className={`p-2 rounded-lg text-white/60 hover:text-white hover:bg-white/[0.07] ${recolhida ? '' : 'ml-auto'}`}>
+                {recolhida ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
+              </button>
+            )}
           </div>
         </div>
       </aside>
