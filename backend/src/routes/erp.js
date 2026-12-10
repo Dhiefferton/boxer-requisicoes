@@ -1,3 +1,4 @@
+import { sincronizarPdmSeLigado } from '../jobs/syncPdm.js';
 import { sincronizarFaturamento } from '../integrations/faturamentoZen.js';
 import express from 'express';
 import { statusSyncErp, forcerSync, debugEstoquePorCodigo } from '../jobs/syncErpEstoque.js';
@@ -569,7 +570,11 @@ router.get('/cron', async (req, res) => {
     let faturamento = null;
     try { faturamento = await sincronizarFaturamento({ intervaloMs: 0, limiteMs: 25000 }); }
     catch (e) { faturamento = { erro: e.message }; console.error('[Cron ERP] faturamento:', e.message); }
-    res.json({ sucesso: true, resultado, marketplace, faturamento });
+    // PDM → Catálogo e WMS (10/12/2026): itens novos e descrição/medidas, só com a sincronização ligada em Integrações
+    let pdm = null;
+    try { pdm = await sincronizarPdmSeLigado(); }
+    catch (e) { pdm = { erro: e.message }; console.error('[Cron ERP] PDM:', e.message); }
+    res.json({ sucesso: true, resultado, marketplace, faturamento, pdm });
   } catch (err) {
     console.error('[Cron ERP] Erro:', err.message);
     res.status(500).json({ sucesso: false, erro: err.message });

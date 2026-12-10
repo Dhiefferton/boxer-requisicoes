@@ -5,8 +5,8 @@
 // consulta o Boxer Operações (somente leitura) em /api/v1.
 // ============================================================
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Plus, Copy, Check, Trash2, Pause, Play, Pencil, X, ListOrdered, KeyRound } from 'lucide-react';
-import { integracoesService, baseURL } from '../../services/api';
+import { Plus, Copy, Check, Trash2, Pause, Play, Pencil, X, ListOrdered, KeyRound, RefreshCw, Database } from 'lucide-react';
+import api, { integracoesService, baseURL } from '../../services/api';
 import { Spinner } from '../../components/ui';
 
 const campo = 'rounded-lg border border-[var(--c-borda)] bg-[var(--c-fundo)] px-2.5 py-1.5 text-xs text-[var(--c-texto)] outline-none focus:border-[var(--c-destaque)]';
@@ -198,9 +198,75 @@ ${URL_API}/api/v1/relatorios/executar/12       roda um relatório salvo`}</pre>
         <p className="text-[var(--c-suave)]">Filtros: <code>desde=2026-11-01</code> · <code>ate=2026-11-30</code> · <code>status=separando</code> · <code>cliente_nome__contem=paulista</code> · <code>valor__ge=100</code> · <code>campos=id,cliente_nome</code> · <code>limite=500</code>.</p>
       </div>
 
+      <SincronizacaoPdm />
+
       {form && <FormChave opcoes={opcoes} inicial={form.id ? form : null} onSalvar={salvar} onFechar={() => setForm(null)} />}
       {criada && <ChaveCriada chave={criada} onFechar={() => setCriada('')} />}
       {acessos && <Acessos chave={acessos} onFechar={() => setAcessos(null)} />}
+    </div>
+  );
+}
+
+// PDM → Catálogo e WMS (10/12/2026): itens novos do PDM (só os que existem no Zen) e descrição/medidas.
+// Roda todo dia junto com o cron do ERP quando ligado; "Simular" mostra o que mudaria sem gravar.
+function SincronizacaoPdm() {
+  const [st, setSt] = useState(null);
+  const [rodando, setRodando] = useState('');
+  const [res, setRes] = useState(null);
+  const [erro, setErro] = useState('');
+  const carregar = useCallback(() => api.get('/pdm/status').then(r => setSt(r.data)).catch(e => setErro(e.response?.data?.erro || 'Não consegui ler o status.')), []);
+  useEffect(() => { carregar(); }, [carregar]);
+  async function rodar(simular) {
+    if (!simular && !window.confirm('Gravar agora no Catálogo e no WMS os itens novos do PDM e as descrições/medidas atualizadas?')) return;
+    setRodando(simular ? 'simular' : 'gravar'); setErro(''); setRes(null);
+    try { const r = await api.post('/pdm/sincronizar', { simular }, { timeout: 120000 }); setRes({ ...r.data, simulado: simular }); carregar(); }
+    catch (e) { setErro(e.response?.data?.erro || 'Falhou.'); }
+    finally { setRodando(''); }
+  }
+  async function alternar() {
+    try { await api.put('/pdm/config', { ligado: !st?.config?.ligado }); carregar(); }
+    catch (e) { setErro(e.response?.data?.erro || 'Não consegui alterar.'); }
+  }
+  const ultima = st?.execucoes?.[0];
+  const r = res || ultima?.resultado;
+  const lista = (titulo, itens) => itens?.length ? (
+    <div><p className="text-[var(--c-suave)]">{titulo}</p><ul className="list-disc pl-4">{itens.map((x, i) => <li key={i} className="break-words">{x}</li>)}</ul></div>
+  ) : null;
+  return (
+    <div className="rounded-xl border border-[var(--c-borda)] bg-[var(--c-superficie)] p-4 space-y-2 text-xs text-[var(--c-texto)]">
+      <div className="flex items-start gap-3 flex-wrap">
+        <div className="flex-1 min-w-0">
+          <p className="font-bold text-sm flex items-center gap-1.5"><Database size={15} /> Itens do PDM → Catálogo e WMS</p>
+          <p className="text-[var(--c-suave)]">Todo dia (por volta das 03h): traz do PDM as peças e produtos novos que já existem no ZenERP (máquina = perfil MAQ) e atualiza descrição e medidas dos que já existem. Descrição das máquinas da lista oficial não muda.</p>
+        </div>
+        <button className={`${botao} ${st?.config?.ligado ? '' : principal}`} onClick={alternar} disabled={!st}>
+          {st?.config?.ligado ? <><Pause size={12} /> Desligar rotina diária</> : <><Play size={12} /> Ligar rotina diária</>}
+        </button>
+      </div>
+      <div className="flex gap-1.5 flex-wrap">
+        <button className={botao} disabled={!!rodando} onClick={() => rodar(true)}><RefreshCw size={12} className={rodando === 'simular' ? 'animate-spin' : ''} /> Simular (não grava)</button>
+        <button className={botao} disabled={!!rodando} onClick={() => rodar(false)}><RefreshCw size={12} className={rodando === 'gravar' ? 'animate-spin' : ''} /> Sincronizar agora</button>
+        <span className="text-[var(--c-suave)] self-center">Rotina diária: <b>{st?.config?.ligado ? 'ligada' : 'desligada'}</b>{ultima ? ` · última execução ${fmt(ultima.quando)} (${ultima.simulado ? 'simulação' : ultima.origem})${ultima.ok ? '' : ' com erro'}` : ''}</span>
+      </div>
+      {erro && <p className="text-red-400">{erro}</p>}
+      {!res && ultima && !ultima.ok && <p className="text-red-400">Erro da última execução: {ultima.erro}</p>}
+      {r && (
+        <div className="rounded-lg border border-[var(--c-borda)] bg-[var(--c-fundo)] p-2.5 space-y-1.5">
+          <p className="font-semibold">{res ? (res.simulado ? 'Simulação (nada foi gravado)' : 'Gravado') : 'Última execução'}: PDM com {r.pdm?.pecas} peças e {r.pdm?.produtos} produtos</p>
+          <p>Catálogo: <b>{r.catalogo?.criados}</b> novo(s) ({r.catalogo?.maquinas} máquina(s)) · <b>{r.catalogo?.descricoesAtualizadas}</b> descrição(ões) atualizada(s)</p>
+          <p>WMS: <b>{r.wms?.criados}</b> novo(s) · <b>{r.wms?.atualizados}</b> atualizado(s) · {r.wms?.ignorados} excluído(s) no WMS (não mexe)</p>
+          <p className="text-[var(--c-suave)]">{r.foraDoZen?.total} código(s) do PDM ainda não existem no Zen (entram sozinhos quando existirem).</p>
+          <details><summary className="cursor-pointer text-[var(--c-destaque)]">Ver exemplos</summary>
+            <div className="mt-1.5 space-y-1.5">
+              {lista('Novos no Catálogo', r.catalogo?.exemplosCriados)}
+              {lista('Descrições do Catálogo', r.catalogo?.exemplosDescricao)}
+              {lista('Novos no WMS', r.wms?.exemplos?.criados)}
+              {lista('Atualizados no WMS', r.wms?.exemplos?.atualizados)}
+              {lista('Fora do Zen', r.foraDoZen?.exemplos)}
+            </div>
+          </details>
+        </div>
+      )}
     </div>
   );
 }

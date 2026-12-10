@@ -1,3 +1,4 @@
+import { statusPdm, executarPdm, configPdm } from '../jobs/syncPdm.js';
 import { cubagemVeiculos, salvarBau, cubagemProdutos, cubagemMedidas, cubagemNotas, cubagemItensNota, listarSimulacoes, verSimulacao, salvarSimulacao } from '../controllers/frotasCubagemController.js';
 ﻿import { listarFornecedores, criarFornecedor, editarFornecedor, excluirFornecedor, fornecedoresPorMaterial, vincularFornecedor, desvincularFornecedor, fornecedorZen } from '../controllers/fornecedoresController.js';
 import { resumoInicio, buscaInicio } from '../controllers/inicioController.js';
@@ -98,6 +99,10 @@ router.post('/sso/codigo', autenticar, gerarCodigoSso);
 router.post('/sso/trocar', limiteSso, trocarCodigoSso);
 router.get('/frotas/nota', autenticar, notaFrotas);
 // ── Frotas › Cubagem (10/12/2026): baú dos veículos, simulações e medidas do WMS
+// ── PDM → Catálogo e WMS (10/12/2026, só admin)
+router.get('/pdm/status', autenticar, statusPdm);
+router.post('/pdm/sincronizar', autenticar, executarPdm);
+router.put('/pdm/config', autenticar, configPdm);
 router.get('/frotas/cubagem/veiculos', autenticar, cubagemVeiculos);
 router.put('/frotas/cubagem/veiculos/:id/bau', autenticar, salvarBau);
 router.get('/frotas/cubagem/produtos', autenticar, cubagemProdutos);
