@@ -9,8 +9,8 @@ import { PageHeader } from '../components/PageHeader'
 import { Card } from '../components/Card'
 import { useToast } from '../components/Toast'
 import {
-  calcular, sugerirVeiculo, fmt, APROVEITAMENTO,
-  type Bau, type ItemCubagem, type ProdutoMedidas, type Resultado,
+  calcular, sugerirVeiculo, arrumar, fmt, APROVEITAMENTO,
+  type Bau, type Arrumacao, type ItemCubagem, type ProdutoMedidas, type Resultado,
 } from '../lib/cubagem'
 
 interface VeiculoCub { id: string; placa: string; modelo: string; tipo: string | null; status: string | null; cubagemTexto: string | null; bau: (Bau & { atualizadoEm?: string; atualizadoPor?: string }) | null }
@@ -167,9 +167,12 @@ export function Cubagem() {
         <div className="space-y-4 min-w-0">
           <PainelResultado resultado={resultado} veiculo={veiculo} itens={itens.length} pendente={pendentesMedida}
             sugestao={sugestao && sugestao.id !== veiculo?.id ? sugestao : null} aoUsarSugestao={(id) => setVeiculoId(id)} />
+          {veiculo?.bau && !resultado.bloqueado && !pendentesMedida && itens.length > 0 && (
+            <VistaDeCima arrumacao={arrumar(resultado.linhas, medidasValidas, veiculo.bau)} />
+          )}
           <div className="flex flex-wrap gap-2">
             {podeEditar && <button className={btn1} disabled={!itens.length || salvando || resultado.bloqueado} onClick={salvar}><Save size={15} /> {salvando ? 'Salvando…' : 'Salvar simulação'}</button>}
-            <button className={btn2} disabled={!itens.length || resultado.bloqueado} onClick={() => imprimir(resultado, veiculo, notaNumero)}><FileDown size={15} /> Gerar PDF</button>
+            <button className={btn2} disabled={!itens.length || resultado.bloqueado} onClick={() => imprimir(resultado, veiculo, notaNumero, veiculo?.bau ? arrumar(resultado.linhas, medidasValidas, veiculo.bau) : null)}><FileDown size={15} /> Gerar PDF</button>
           </div>
           <Card className="p-4">
             <p className="mb-2 flex items-center gap-1.5 text-sm font-semibold text-slate-700 dark:text-slate-200"><History size={15} /> Simulações salvas</p>
@@ -419,7 +422,7 @@ function PainelResultado({ resultado: r, veiculo, itens, pendente, sugestao, aoU
 }
 
 // PDF: abre uma página simples e chama a impressão do navegador ("Salvar como PDF")
-function imprimir(r: Resultado, v: VeiculoCub | null, nota: string | null) {
+function imprimir(r: Resultado, v: VeiculoCub | null, nota: string | null, arr: Arrumacao | null) {
   const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] as string))
   const linhas = r.linhas.map((l) => `<tr><td>${esc(l.sku)}</td><td>${esc(l.descricao)}</td><td class="n">${l.quantidade}</td><td>${l.porCaixa ? `${l.caixas} cx${l.soltas ? ` + ${l.soltas} un` : ''}` : `${l.soltas} un`}</td><td class="n">${fmt(l.pesoKg, 1)}</td><td class="n">${fmt(l.volumeM3, 3)}</td></tr>`).join('')
   const b = v?.bau
@@ -433,6 +436,58 @@ function imprimir(r: Resultado, v: VeiculoCub | null, nota: string | null) {
 <table><thead><tr><th>Código</th><th>Descrição</th><th class="n">Qtd</th><th>Embalagem</th><th class="n">Peso (kg)</th><th class="n">m³</th></tr></thead><tbody>${linhas}</tbody></table>
 <p class="res">Total: ${fmt(r.volumeM3)} m³ (${fmt(r.pctVolume, 0)}% de ${fmt(r.capacidadeM3)} m³ = ${Math.round(APROVEITAMENTO * 100)}% do baú) · ${fmt(r.pesoKg, 0)} kg (${fmt(r.pctPeso, 0)}% da carga útil)</p>
 <p class="res">${r.cabe ? 'CABE' : 'NÃO CABE'}</p>
+${arr ? `<p>Arrumação aproximada (pilhas por produto, da cabine para a porta): usa ${fmt(arr.comprimentoUsadoCm / 100)} m de ${fmt(arr.comprimentoBauCm / 100)} m do baú · ${fmt(arr.pctPiso, 0)}% do piso${arr.cabe ? '' : ' · NÃO CABE nesta arrumação'}</p>` : ''}
 <script>window.onload=function(){window.print()}<\/script></body></html>`)
   w.document.close()
+}
+
+const CORES = ['#2563eb', '#0d9488', '#d97706', '#9333ea', '#dc2626', '#0891b2', '#65a30d', '#db2777']
+
+// Vista de cima do baú (10/12/2026): cabine à esquerda, porta à direita; cada retângulo é uma
+// coluna de volumes empilhados do mesmo produto.
+export function VistaDeCima({ arrumacao: a }: { arrumacao: Arrumacao | null }) {
+  if (!a) {
+    return (
+      <Card className="p-4"><p className="text-xs text-slate-500">A vista de cima aparece quando todos os volumes passam no baú.</p></Card>
+    )
+  }
+  const L = a.comprimentoBauCm, W = a.larguraBauCm
+  const fimDesenho = Math.max(L, a.comprimentoUsadoCm)
+  const rects: JSX.Element[] = []
+  let total = 0
+  for (const g of a.grupos) {
+    for (let k = 0; k < g.colunas && total < 800; k++, total++) {
+      const fil = Math.floor(k / g.porFileira), pos = k % g.porFileira
+      const x = g.inicioCm + fil * g.profundidadeCm, y = pos * g.larguraCm
+      const fora = x + g.profundidadeCm > L
+      rects.push(<rect key={`${g.sku}-${g.tipo}-${k}`} x={x + 0.8} y={y + 0.8} width={Math.max(g.profundidadeCm - 1.6, 0.5)} height={Math.max(g.larguraCm - 1.6, 0.5)}
+        rx={1.5} fill={CORES[g.cor % CORES.length]} fillOpacity={fora ? 0.25 : 0.75} stroke={fora ? '#dc2626' : 'none'} strokeWidth={fora ? 1.5 : 0} />)
+    }
+  }
+  return (
+    <Card className="p-4">
+      <p className="mb-2 text-sm font-semibold text-slate-700 dark:text-slate-200">Vista de cima do baú</p>
+      <svg viewBox={`-2 -14 ${fimDesenho + 4} ${W + 30}`} className="w-full" role="img" aria-label="Arrumação dos volumes no piso do baú">
+        <text x={0} y={-4} fontSize={9} fill="currentColor" className="text-slate-400">Cabine</text>
+        <text x={L} y={-4} fontSize={9} textAnchor="end" fill="currentColor" className="text-slate-400">Porta</text>
+        <rect x={0} y={0} width={L} height={W} rx={3} fill="none" stroke="currentColor" strokeWidth={1.5} className="text-slate-400" />
+        {rects}
+        {a.comprimentoUsadoCm > L && <line x1={L} y1={-6} x2={L} y2={W + 6} stroke="#dc2626" strokeWidth={2} strokeDasharray="5 4" />}
+        <text x={0} y={W + 13} fontSize={9} fill="currentColor" className="text-slate-500">
+          {`Usa ${fmt(a.comprimentoUsadoCm / 100)} m de ${fmt(L / 100)} m de comprimento · ${fmt(a.pctPiso, 0)}% do piso`}
+        </text>
+      </svg>
+      {!a.cabe && <p className="mt-1 text-xs font-semibold text-red-600 dark:text-red-400">Nesta arrumação passa {fmt((a.comprimentoUsadoCm - L) / 100)} m do baú ({a.volumesFora} volume(s) de fora).</p>}
+      <div className="mt-2 space-y-1">
+        {a.grupos.map((g) => (
+          <p key={`${g.sku}-${g.tipo}`} className="flex items-start gap-1.5 text-[11px] text-slate-600 dark:text-slate-300">
+            <span className="mt-0.5 h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: CORES[g.cor % CORES.length] }} />
+            <span><b className="font-mono">{g.sku}</b> {g.tipo === 'cx' ? 'caixas' : 'unidades'}: {g.volumes} em {g.colunas} pilha(s) de até {g.porColuna}
+              {' '}· {g.porFileira} por fileira, {g.fileiras} fileira(s) · {fmt(g.larguraCm, 0)}×{fmt(g.profundidadeCm, 0)}×{fmt(g.alturaCm, 0)} cm</span>
+          </p>
+        ))}
+      </div>
+      <p className="mt-2 text-[11px] text-slate-400">Arrumação aproximada: empilha cada produto até a altura do baú e coloca um produto atrás do outro, da cabine para a porta.</p>
+    </Card>
+  )
 }
