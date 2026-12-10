@@ -204,6 +204,42 @@ export async function sincronizarPdmSeLigado() {
   return sincronizarPdm({ origem: 'cron' });
 }
 
+// ── Itens do PDM que não têm cadastro no ZenERP (consulta, não grava nada) ──
+// Confere TODOS os códigos do PDM no Zen, em lotes de 80 com 4 consultas ao mesmo tempo.
+export async function itensPdmSemZen() {
+  const [pecas, produtos] = await Promise.all([
+    lerPdm('bom_itens', 'id,part_number,descricao,em_desenvolvimento,substituido_por,created_at'),
+    lerPdm('produtos', 'id,codigo,nome,status,categoria,created_at'),
+  ]);
+  const itens = new Map();
+  for (const p of pecas) {
+    const codigo = limpa(p.part_number, 60);
+    if (codigo) itens.set(codigo, { codigo, tipo: 'Peça', descricao: limpa(p.descricao) || null,
+      situacao: p.em_desenvolvimento ? 'Em desenvolvimento' : p.substituido_por ? 'Substituído' : 'Ativo', criado: p.created_at ? String(p.created_at).slice(0, 10) : null });
+  }
+  for (const p of produtos) {
+    const codigo = limpa(p.codigo, 60);
+    if (codigo) itens.set(codigo, { codigo, tipo: 'Produto', categoria: p.categoria || null, descricao: limpa(p.nome) || null,
+      situacao: p.status || null, criado: p.created_at ? String(p.created_at).slice(0, 10) : null });
+  }
+  const codigos = [...itens.keys()];
+  const lotes = [];
+  for (let i = 0; i < codigos.length; i += 80) lotes.push(codigos.slice(i, i + 80));
+  const achados = new Set();
+  let proximo = 0;
+  const trabalhador = async () => {
+    while (proximo < lotes.length) {
+      const lote = lotes[proximo++];
+      const z = await produtosNoZen(lote);
+      for (const c of z.keys()) achados.add(c);
+    }
+  };
+  await Promise.all([trabalhador(), trabalhador(), trabalhador(), trabalhador()]);
+  const sem = codigos.filter((c) => !achados.has(c)).map((c) => itens.get(c))
+    .sort((a, b) => a.tipo.localeCompare(b.tipo) || String(b.criado || '').localeCompare(String(a.criado || '')));
+  return { totalPdm: codigos.length, noZen: achados.size, semZen: sem };
+}
+
 // ── Rotas (só admin) ──
 const soAdmin = (req, res) => {
   if (req.usuario?.perfil === 'admin') return true;
@@ -234,4 +270,10 @@ export async function configPdm(req, res, next) {
     await query(`UPDATE pdm_sync_config SET ligado = $1, atualizado_em = now(), atualizado_por = $2 WHERE id = 1`, [req.body?.ligado === true, req.usuario?.nome || null]);
     res.json({ ok: true });
   } catch (err) { next(err); }
+}
+// GET /pdm/sem-zen
+export async function semZenPdm(req, res) {
+  if (!soAdmin(req, res)) return;
+  try { res.json(await itensPdmSemZen()); }
+  catch (e) { res.status(502).json({ erro: e.message }); }
 }

@@ -223,6 +223,22 @@ function SincronizacaoPdm() {
     catch (e) { setErro(e.response?.data?.erro || 'Falhou.'); }
     finally { setRodando(''); }
   }
+  const [semZen, setSemZen] = useState(null);
+  async function verSemZen() {
+    setRodando('semzen'); setErro('');
+    try { const r = await api.get('/pdm/sem-zen', { timeout: 180000 }); setSemZen(r.data); }
+    catch (e) { setErro(e.response?.data?.erro || 'Falhou.'); }
+    finally { setRodando(''); }
+  }
+  function baixarCsv() {
+    const linhas = [['Tipo', 'Código', 'Descrição', 'Categoria', 'Situação no PDM', 'Criado no PDM'],
+      ...semZen.semZen.map(i => [i.tipo, i.codigo, i.descricao || '', i.categoria || '', i.situacao || '', i.criado || ''])];
+    const csv = '\ufeff' + linhas.map(l => l.map(v => `"${String(v).replace(/"/g, '""')}"`).join(';')).join('\r\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    a.download = `pdm-sem-cadastro-no-zen-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
   async function alternar() {
     try { await api.put('/pdm/config', { ligado: !st?.config?.ligado }); carregar(); }
     catch (e) { setErro(e.response?.data?.erro || 'Não consegui alterar.'); }
@@ -246,9 +262,27 @@ function SincronizacaoPdm() {
       <div className="flex gap-1.5 flex-wrap">
         <button className={botao} disabled={!!rodando} onClick={() => rodar(true)}><RefreshCw size={12} className={rodando === 'simular' ? 'animate-spin' : ''} /> Simular (não grava)</button>
         <button className={botao} disabled={!!rodando} onClick={() => rodar(false)}><RefreshCw size={12} className={rodando === 'gravar' ? 'animate-spin' : ''} /> Sincronizar agora</button>
+        <button className={botao} disabled={!!rodando} onClick={verSemZen}><RefreshCw size={12} className={rodando === 'semzen' ? 'animate-spin' : ''} /> Itens do PDM sem cadastro no Zen</button>
         <span className="text-[var(--c-suave)] self-center">Rotina diária: <b>{st?.config?.ligado ? 'ligada' : 'desligada'}</b>{ultima ? ` · última execução ${fmt(ultima.quando)} (${ultima.simulado ? 'simulação' : ultima.origem})${ultima.ok ? '' : ' com erro'}` : ''}</span>
       </div>
       {erro && <p className="text-red-400">{erro}</p>}
+      {semZen && (
+        <div className="rounded-lg border border-[var(--c-borda)] bg-[var(--c-fundo)] p-2.5 space-y-1.5">
+          <div className="flex items-center gap-2 flex-wrap">
+            <p className="font-semibold flex-1">{semZen.semZen.length} de {semZen.totalPdm} itens do PDM não têm cadastro no Zen</p>
+            {semZen.semZen.length > 0 && <button className={botao} onClick={baixarCsv}>Baixar planilha (CSV)</button>}
+            <button className={botao} onClick={() => setSemZen(null)}><X size={12} /></button>
+          </div>
+          <div className="max-h-80 overflow-auto">
+            <table className="w-full text-[11px]">
+              <thead><tr className="text-left text-[var(--c-suave)]"><th className="py-1 pr-2">Tipo</th><th className="pr-2">Código</th><th className="pr-2">Descrição</th><th className="pr-2">Situação</th><th>Criado</th></tr></thead>
+              <tbody>{semZen.semZen.map(i => (
+                <tr key={i.codigo} className="border-t border-[var(--c-borda)]"><td className="py-1 pr-2">{i.tipo}</td><td className="pr-2 font-mono">{i.codigo}</td><td className="pr-2">{i.descricao}</td><td className="pr-2">{i.situacao}</td><td className="whitespace-nowrap">{i.criado ? new Date(i.criado + 'T12:00:00').toLocaleDateString('pt-BR') : ''}</td></tr>
+              ))}</tbody>
+            </table>
+          </div>
+        </div>
+      )}
       {!res && ultima && !ultima.ok && <p className="text-red-400">Erro da última execução: {ultima.erro}</p>}
       {r && (
         <div className="rounded-lg border border-[var(--c-borda)] bg-[var(--c-fundo)] p-2.5 space-y-1.5">

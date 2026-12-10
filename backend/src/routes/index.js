@@ -1,4 +1,4 @@
-import { statusPdm, executarPdm, configPdm } from '../jobs/syncPdm.js';
+import { statusPdm, executarPdm, configPdm, semZenPdm } from '../jobs/syncPdm.js';
 import { cubagemVeiculos, salvarBau, cubagemProdutos, cubagemMedidas, cubagemNotas, cubagemItensNota, listarSimulacoes, verSimulacao, salvarSimulacao } from '../controllers/frotasCubagemController.js';
 ﻿import { listarFornecedores, criarFornecedor, editarFornecedor, excluirFornecedor, fornecedoresPorMaterial, vincularFornecedor, desvincularFornecedor, fornecedorZen } from '../controllers/fornecedoresController.js';
 import { resumoInicio, buscaInicio } from '../controllers/inicioController.js';
@@ -103,6 +103,7 @@ router.get('/frotas/nota', autenticar, notaFrotas);
 router.get('/pdm/status', autenticar, statusPdm);
 router.post('/pdm/sincronizar', autenticar, executarPdm);
 router.put('/pdm/config', autenticar, configPdm);
+router.get('/pdm/sem-zen', autenticar, semZenPdm);
 router.get('/frotas/cubagem/veiculos', autenticar, cubagemVeiculos);
 router.put('/frotas/cubagem/veiculos/:id/bau', autenticar, salvarBau);
 router.get('/frotas/cubagem/produtos', autenticar, cubagemProdutos);
