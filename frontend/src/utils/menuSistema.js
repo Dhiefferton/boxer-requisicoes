@@ -12,7 +12,6 @@ import { Kanban } from 'lucide-react';
 import { useTelas } from './nomesTelas';
 import { veTela } from './telas';
 import { MODULOS, rotaDe, permissoesWms, itemWmsVisivel } from './modulos';
-import { construtorService } from '../services/api';
 
 export const ICONES_MODULO = { devolucao: Undo2, transferencia: ArrowRightLeft, baixa: PackageMinus, etiqueta: Printer, mapa: MapaIcone, envios: Truck, inventario: ClipboardCheck, produtos: Package, unidades: Cpu, entradas: PackagePlus, pulmao: Warehouse, producao: Factory, lote: Layers, acessos: ShieldCheck, painel: Gauge, pedidos: ListChecks, reposicao: RefreshCcw, historico: History, separacao: ScanLine, conferencia: PackageCheck, coletor: Smartphone, frotas: CarFront, agenda: CalendarDays, viagens: Route, checklist: ClipboardCheck, custo: Calculator, operacoes: Radar, motoristas: Users, combustivel: Fuel, manutencao: Wrench, documentos: FileText, relatorios: BarChart3, usuarios: UserCog, configuracoes: Settings, motorista: Truck };
 // Busca de telas: ignora maiúsculas e acentos
@@ -98,15 +97,7 @@ export function usePermissoesWms() {
   return perms;
 }
 
-// Sidebar nova (em teste): só o dono vê, mesmo critério do Início novo / Construtor beta.
-let _dono = null;
+// Sidebar nova: 10/12/2026 liberada para todos (antes só o dono). Cada um vê só as telas liberadas para ele.
 export function useSidebarNova() {
-  const [dono, setDono] = useState(_dono === true);
-  useEffect(() => {
-    let vivo = true;
-    if (_dono === null) _dono = construtorService.status().then(r => !!r.data?.dono).catch(() => false);
-    Promise.resolve(_dono).then(v => { _dono = v; if (vivo) setDono(v === true); });
-    return () => { vivo = false; };
-  }, []);
-  return dono;
+  return true;
 }
