@@ -11,8 +11,7 @@ import {
   Wrench, ShoppingBag, ShieldCheck, Kanban, Boxes, ClipboardList, History, LayoutDashboard, PackageOpen, Warehouse,
   Truck, BarChart3, ShoppingCart, Puzzle, Database, Video, Settings, Plus, Lock, Star,
   ArrowRightLeft, CheckCheck, ThumbsUp, FileCheck2, Timer,
-  Search, X, Gauge, CarFront,
-} from 'lucide-react';
+  Search, X, Gauge, CarFront, Smartphone } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTelas } from '../utils/nomesTelas';
 import { veTela } from '../utils/telas';
@@ -36,6 +35,8 @@ const SISTEMA = [
   { chave: 'painel', rota: '/painel-logistico', nome: 'Painel Logístico', icon: Gauge, cor: '#0f766e', desc: 'Indicadores e gestão' },
   { chave: 'frotas', rota: '/frotas', nome: 'Frotas', icon: CarFront, cor: '#0284c7', desc: 'Veículos, viagens e custos' },
   { chave: 'wms', rota: '/wms', nome: 'Armazém (WMS)', icon: Warehouse, cor: '#2563eb', desc: 'Estoque, separação e embarque' },
+  // Coletor do WMS (separação, conferência, recebimento, picking...): mesma liberação da tela Armazém (WMS)
+  { chave: 'wms_coletor', tela: 'wms', rota: '/wms/coletor', nome: 'Coletor (WMS)', icon: Smartphone, cor: '#475569', desc: 'Separação, conferência e recebimento' },
   { chave: 'mrp', rota: '/mrp', nome: 'MRP', icon: BarChart3, cor: '#be185d', desc: 'Planejamento' },
   { chave: 'compras', rota: '/compras', nome: 'Compras', icon: ShoppingCart, cor: '#ca8a04', desc: 'Pedidos de compra' },
   { chave: 'necessidade_pecas', rota: '/necessidade-pecas', nome: 'Necessidade de Peças', icon: Puzzle, cor: '#dc2626', desc: 'Peças a comprar' },
@@ -109,7 +110,7 @@ export default function InicioClassico() {
   const blocos = useMemo(() => SISTEMA.flatMap(t => (t.quadros
     ? (quadros || []).filter(q => q.ativo !== false).map((q, i) => ({ chave: `quadro_${q.id}`, rota: `/quadro/${q.id}`, nome: q.nome, icon: Kanban, cor: CORES_QUADROS[i % CORES_QUADROS.length], conta: true }))
     : [{ ...t, nome: nomes?.[t.chave] || t.nome }]))
-    .map(t => ({ ...t, liberada: veTela(usuario, t.chave) })),
+    .map(t => ({ ...t, liberada: veTela(usuario, t.tela || t.chave) })),
   [quadros, nomes, usuario]);
   const termoBusca = semAcento(buscaTela.trim());
   const lista = (aba === 'favoritas' ? blocos.filter(b => favoritas.includes(b.chave)) : blocos)

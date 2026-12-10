@@ -3,7 +3,7 @@
 // ============================================================
 import { useEffect, useState } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
-import { Package, ShoppingCart, ClipboardList, LogOut, Menu, X, ChevronRight, MoreHorizontal, LayoutDashboard, ShieldCheck, PackagePlus, BarChart2, FileText, Lock, ClipboardCheck, PanelLeftClose, PanelLeftOpen, Store, Camera, Boxes, Truck, Database, HardDrive, LayoutGrid, Kanban, ShieldPlus, Home } from 'lucide-react';
+import { Package, ShoppingCart, ClipboardList, LogOut, Menu, X, ChevronRight, MoreHorizontal, LayoutDashboard, ShieldCheck, PackagePlus, BarChart2, FileText, Lock, ClipboardCheck, PanelLeftClose, PanelLeftOpen, Store, Camera, Boxes, Truck, Database, HardDrive, LayoutGrid, Kanban, ShieldPlus, Home, Warehouse, Smartphone } from 'lucide-react';
 import { useTelas } from '../../utils/nomesTelas';
 import { blobService } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
@@ -72,6 +72,9 @@ export default function AppLayout({ children }) {
     { to: '/databases', icon: Database, label: 'Databases', tela: 'databases' },
     { to: '/armazenamento', icon: HardDrive, label: 'Armazenamento', tela: 'armazenamento' },
     { to: '/pedidos-orcamento', icon: FileText, label: 'Orçamentos', tela: 'orcamentos' },
+    // WMS dentro do Operações: painel (/wms) e coletor (/wms/coletor), os dois com a liberação da tela Armazém (WMS)
+    { to: '/wms', icon: Warehouse, label: 'Armazém (WMS)', tela: 'wms', fim: true },
+    { to: '/wms/coletor', icon: Smartphone, label: 'Coletor', tela: 'wms' },
     // Telas criadas pelo admin (quadros de cards)
     ...quadros.filter(q => q.ativo !== false).map(q => ({ to: `/quadro/${q.id}`, icon: Kanban, label: q.nome, tela: `quadro_${q.id}` })),
   ].filter(item => item.tela === 'inicio' || veTela(usuario, item.tela))
@@ -89,7 +92,7 @@ export default function AppLayout({ children }) {
   const temCarrinho = usuario?.perfil === 'colaborador';
   const limiteNav = temCarrinho ? 4 : 5;
   // Telas de uso diário primeiro na barra de baixo (o resto fica em "Mais")
-  const PRIORIDADE = ['/inicio', '/operador', '/inventario', '/pedidos-orcamento', '/compras', '/necessidade-pecas', '/catalogo', '/historico'];
+  const PRIORIDADE = ['/inicio', '/operador', '/inventario', '/pedidos-orcamento', '/wms/coletor', '/compras', '/necessidade-pecas', '/catalogo', '/historico'];
   const ordemNav = (to) => { const i = PRIORIDADE.indexOf(to); return i === -1 ? 99 : i; };
   const navInferior = navItems.length > limiteNav
     ? [...navItems].sort((a, b) => ordemNav(a.to) - ordemNav(b.to)).slice(0, limiteNav - 1)
@@ -107,8 +110,8 @@ export default function AppLayout({ children }) {
           {!recolhida && <span className="font-semibold text-sm text-[var(--c-texto)] truncate">Boxer Operações</span>}
         </div>
         <nav className="flex-1 overflow-y-auto py-3 px-2 space-y-0.5">
-          {navItems.map(({ to, icon: Icon, label }) => (
-            <NavLink key={to} to={to} title={recolhida ? label : undefined}
+          {navItems.map(({ to, icon: Icon, label, fim }) => (
+            <NavLink key={to} to={to} end={!!fim} title={recolhida ? label : undefined}
               className={({ isActive }) =>
                 `flex items-center gap-3 rounded-xl text-sm transition-colors ${recolhida ? 'justify-center px-0 py-2.5' : 'px-3 py-2.5'}
                  ${isActive ? 'bg-[var(--c-destaque)]/15 text-[var(--c-destaque)] font-medium' : 'text-[var(--c-suave)] hover:text-[var(--c-texto)] hover:bg-[var(--c-borda)]'}`
@@ -206,8 +209,8 @@ export default function AppLayout({ children }) {
         {/* Menu mobile dropdown */}
         {menuOpen && (
           <div className="md:hidden border-t border-[var(--c-borda)] bg-[var(--c-fundo)] px-4 py-3 flex flex-col gap-1 max-h-[calc(100dvh-3.5rem)] overflow-y-auto">
-            {navItems.map(({ to, icon: Icon, label }) => (
-              <NavLink key={to} to={to} onClick={() => setMenuOpen(false)}
+            {navItems.map(({ to, icon: Icon, label, fim }) => (
+              <NavLink key={to} to={to} end={!!fim} onClick={() => setMenuOpen(false)}
                 className={({ isActive }) =>
                   `flex items-center justify-between px-3 py-3 rounded-xl text-sm
                    ${isActive ? 'bg-[var(--c-destaque)]/15 text-[var(--c-destaque)]' : 'text-[var(--c-suave)]'}`
@@ -249,8 +252,8 @@ export default function AppLayout({ children }) {
       {/* Nav inferior mobile */}
       <nav className={`${noColetor ? 'hidden' : 'md:hidden'} sticky bottom-0 z-40 bg-[var(--c-fundo)]/95 backdrop-blur border-t border-[var(--c-borda)] pb-[env(safe-area-inset-bottom)]`}>
         <div className="flex items-stretch px-1 py-1.5">
-          {navInferior.map(({ to, icon: Icon, label }) => (
-            <NavLink key={to} to={to} onClick={() => setMenuOpen(false)}
+          {navInferior.map(({ to, icon: Icon, label, fim }) => (
+            <NavLink key={to} to={to} end={!!fim} onClick={() => setMenuOpen(false)}
               className={({ isActive }) =>
                 `flex-1 min-w-0 flex flex-col items-center gap-0.5 px-1 py-1.5 rounded-xl text-[11px] transition-colors
                  ${isActive ? 'text-[var(--c-destaque)]' : 'text-[var(--c-suave)]'}`
