@@ -41,7 +41,9 @@ export const TELAS = [
   { chave: 'telas',      nome: 'Telas (criar e renomear)', rotas: ['/construtor'],             legado: u => perfilEm(u, 'admin') ? 'editar' : 'nenhum' },
   // Outros sistemas abertos pela tela inicial (cada um continua com o próprio acesso lá dentro)
   // Sem acesso por padrão: libera por pessoa em Admin › Usuários (admin sempre tem)
-  { chave: 'wms',        nome: 'Armazém (WMS)',         rotas: ['/wms'],                        legado: () => 'nenhum' },
+  // 10/12/2026: WMS liberado para todos, igual ao link antigo — quem decide o que cada um vê e mexe
+  // são as permissões do próprio WMS (Controle de acesso do WMS). Precisa ter colaborador no WMS com o mesmo e-mail.
+  { chave: 'wms',        nome: 'Armazém (WMS)',         rotas: ['/wms'],                        legado: () => 'editar', sempre: 'editar' },
   { chave: 'frotas',     nome: 'Frotas',                rotas: ['/frotas'],               legado: () => 'nenhum' },
   // Painel Logístico (mesma tela, mesmo login): "Só ver" = leitura; "Ver e mexer" = importa planilhas e grava metas
   { chave: 'painel',     nome: 'Painel Logístico',      rotas: ['/painel-logistico'],     legado: u => perfilEm(u, 'admin') ? 'editar' : 'nenhum' },
@@ -67,6 +69,7 @@ export function nivelTela(usuario, chave) {
   const t = TELAS.find(x => x.chave === chave);
   if (!t || !usuario) return 'nenhum';
   if (usuario.perfil === 'admin') return 'editar';
+  if (t.sempre) return t.sempre;
   const escolhido = usuario.telas?.[chave];
   if (['nenhum', 'ver', 'editar'].includes(escolhido)) return escolhido;
   return t.legado(usuario);
