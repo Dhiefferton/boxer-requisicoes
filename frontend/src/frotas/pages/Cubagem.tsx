@@ -99,13 +99,18 @@ export function Cubagem() {
       await api.post('/frotas/cubagem/simulacoes', {
         veiculoId: veiculo?.id, veiculoPlaca: veiculo?.placa, origem, notaNumero,
         titulo: notaNumero ? `NF ${notaNumero}` : `${itens.length} produto(s)`,
-        itens, resultado: { ...resultado, linhas: undefined },
+        itens: itens.filter((i) => i.quantidade > 0), resultado: { ...resultado, linhas: undefined },
       })
       show('Simulação salva')
       carregarHistorico()
     } catch (e) { show(msgErro(e), 'error') } finally { setSalvando(false) }
   }
 
+  async function excluirSimulacao(h: SimResumo) {
+    if (!window.confirm(`Excluir a simulação "${h.titulo || `#${h.id}`}" de ${new Date(h.criado_em).toLocaleDateString('pt-BR')}? Não dá para desfazer.`)) return
+    try { await api.delete(`/frotas/cubagem/simulacoes/${h.id}`); show('Simulação excluída'); carregarHistorico() }
+    catch (e) { show(msgErro(e), 'error') }
+  }
   async function abrirSimulacao(id: number) {
     try {
       const { data } = await api.get(`/frotas/cubagem/simulacoes/${id}`)
@@ -179,7 +184,12 @@ export function Cubagem() {
             {!historico.length && <p className="text-xs text-slate-500">Nenhuma ainda.</p>}
             <div className="max-h-96 space-y-1.5 overflow-y-auto">
               {historico.map((h) => (
-                <button key={h.id} onClick={() => abrirSimulacao(h.id)} className="block w-full rounded-lg border border-slate-100 dark:border-slate-700/60 px-2.5 py-2 text-left text-xs hover:bg-slate-100 dark:hover:bg-navy-900">
+                <div key={h.id} role="button" tabIndex={0} onClick={() => abrirSimulacao(h.id)} onKeyDown={(e) => { if (e.key === 'Enter') abrirSimulacao(h.id) }}
+                  className="group relative block w-full cursor-pointer rounded-lg border border-slate-100 dark:border-slate-700/60 px-2.5 py-2 pr-9 text-left text-xs hover:bg-slate-100 dark:hover:bg-navy-900">
+                  {podeEditar && (
+                    <button onClick={(e) => { e.stopPropagation(); excluirSimulacao(h) }} aria-label="Excluir simulação" title="Excluir simulação"
+                      className="absolute right-1.5 top-1.5 rounded-lg p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-500/10"><Trash2 size={14} /></button>
+                  )}
                   <span className="flex items-center justify-between gap-2">
                     <span className="min-w-0 truncate font-semibold text-slate-700 dark:text-slate-200">{h.titulo || `#${h.id}`} · {h.veiculo_placa || 'sem veículo'}</span>
                     <span className="shrink-0 text-slate-400">{new Date(h.criado_em).toLocaleDateString('pt-BR')}{h.criado_por ? ` · ${h.criado_por.split(' ')[0]}` : ''}</span>
@@ -195,7 +205,7 @@ export function Cubagem() {
                   {h.resultado?.volumeM3 != null && (
                     <span className="mt-1 block text-[11px] text-slate-500">{fmt(h.resultado.volumeM3)} m³ · {fmt(h.resultado.pesoKg, 0)} kg{h.resultado.cabe != null ? ` · ${h.resultado.cabe ? 'cabe' : 'não cabe'}` : ''}</span>
                   )}
-                </button>
+                </div>
               ))}
             </div>
           </Card>

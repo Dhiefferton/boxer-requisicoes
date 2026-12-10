@@ -1,5 +1,5 @@
 import { statusPdm, executarPdm, configPdm, semZenPdm } from '../jobs/syncPdm.js';
-import { cubagemVeiculos, salvarBau, cubagemProdutos, cubagemMedidas, cubagemNotas, cubagemItensNota, listarSimulacoes, verSimulacao, salvarSimulacao } from '../controllers/frotasCubagemController.js';
+import { cubagemVeiculos, salvarBau, cubagemProdutos, cubagemMedidas, cubagemNotas, cubagemItensNota, listarSimulacoes, verSimulacao, salvarSimulacao, excluirSimulacao } from '../controllers/frotasCubagemController.js';
 ﻿import { listarFornecedores, criarFornecedor, editarFornecedor, excluirFornecedor, fornecedoresPorMaterial, vincularFornecedor, desvincularFornecedor, fornecedorZen } from '../controllers/fornecedoresController.js';
 import { resumoInicio, buscaInicio } from '../controllers/inicioController.js';
 import { Router } from 'express';
@@ -113,6 +113,7 @@ router.get('/frotas/cubagem/notas/:id/itens', autenticar, cubagemItensNota);
 router.get('/frotas/cubagem/simulacoes', autenticar, listarSimulacoes);
 router.get('/frotas/cubagem/simulacoes/:id', autenticar, verSimulacao);
 router.post('/frotas/cubagem/simulacoes', autenticar, salvarSimulacao);
+router.delete('/frotas/cubagem/simulacoes/:id', autenticar, excluirSimulacao);
 
 // ── Recuperação de senha por e-mail (público)
 const limiteRecuperacao = rateLimit({ windowMs: 15 * 60 * 1000, max: 10, standardHeaders: true, legacyHeaders: false,

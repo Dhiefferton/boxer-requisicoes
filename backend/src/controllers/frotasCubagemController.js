@@ -170,7 +170,7 @@ export async function salvarSimulacao(req, res, next) {
     if (!(await exigir(req, res, 'editar'))) return;
     await garantir();
     const b = req.body || {};
-    const itens = Array.isArray(b.itens) ? b.itens.slice(0, 500) : [];
+    const itens = (Array.isArray(b.itens) ? b.itens : []).filter((i) => Number(i?.quantidade) > 0).slice(0, 500);
     if (!itens.length) return res.status(400).json({ erro: 'Nada para salvar: a simulação não tem itens.' });
     const r = await query(
       `INSERT INTO frotas_cubagens (criado_por, usuario_id, veiculo_id, veiculo_placa, titulo, origem, nota_numero, itens, resultado)
@@ -179,5 +179,15 @@ export async function salvarSimulacao(req, res, next) {
        String(b.titulo || '').slice(0, 120) || null, b.origem === 'nota' ? 'nota' : 'manual', b.notaNumero ? String(b.notaNumero) : null,
        JSON.stringify(itens), JSON.stringify(b.resultado || null)]);
     res.status(201).json(r.rows[0]);
+  } catch (err) { next(err); }
+}
+// DELETE /frotas/cubagem/simulacoes/:id
+export async function excluirSimulacao(req, res, next) {
+  try {
+    if (!(await exigir(req, res, 'editar'))) return;
+    await garantir();
+    const r = await query(`DELETE FROM frotas_cubagens WHERE id = $1`, [parseInt(req.params.id) || 0]);
+    if (!r.rowCount) return res.status(404).json({ erro: 'Simulação não encontrada.' });
+    res.json({ ok: true });
   } catch (err) { next(err); }
 }
