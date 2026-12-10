@@ -78,9 +78,11 @@ export function useGruposMenu(usuario) {
 export function montarModulos(usuario, permsWms) {
   return MODULOS.map(m => ({
     ...m,
-    itens: m.itens.filter(i => m.chave !== 'wms' || itemWmsVisivel(i, permsWms)).map(i => ({
+    // 10/12/2026: telas sem acesso continuam no menu, com cadeado (só some a que depende de função desligada no WMS)
+    itens: m.itens.filter(i => m.chave !== 'wms' || !i.flag || itemWmsVisivel(i, permsWms)).map(i => ({
       ...i, rota: rotaDe(i), fim: i.caminho === '/' || i.chave === 'wms_coletor',
-      icon: ICONES_MODULO[i.icone] || LayoutDashboard, cor: i.cor || CORES_MODULO[i.chave], liberada: veTela(usuario, m.chave),
+      icon: ICONES_MODULO[i.icone] || LayoutDashboard, cor: i.cor || CORES_MODULO[i.chave],
+      liberada: veTela(usuario, m.chave) && (m.chave !== 'wms' || !permsWms || itemWmsVisivel(i, permsWms)),
     })),
   })).filter(m => m.itens.length);
 }

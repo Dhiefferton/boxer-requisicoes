@@ -38,16 +38,15 @@ export default function SidebarBoxer({ recolhida, onRecolher, onSair, carrinho }
   const sistema = useMemo(() => ({
     chave: 'sistema', nome: 'Sistema',
     itens: [
-      veTela(usuario, 'admin') && { chave: 'admin', rota: '/admin', nome: 'Admin', icon: ShieldCheck, liberada: true },
-      veTela(usuario, 'integracoes') && { chave: 'integracoes', rota: '/integracoes', nome: 'Integrações', icon: Database, liberada: true },
+      { chave: 'admin', rota: '/admin', nome: 'Admin', icon: ShieldCheck, liberada: veTela(usuario, 'admin') },
+      { chave: 'integracoes', rota: '/integracoes', nome: 'Integrações', icon: Database, liberada: veTela(usuario, 'integracoes') },
       (construtor || veTela(usuario, 'telas')) && { chave: 'construtor', rota: '/construtor', nome: 'Construtor de telas', icon: LayoutTemplate, liberada: true },
     ].filter(Boolean),
   }), [usuario, construtor]);
-  // Só telas liberadas (sem cadeado na sidebar)
-  const todosGrupos = useMemo(() => [...grupos, sistema]
-    .map(g => ({ ...g, itens: g.itens.filter(i => i.liberada) }))
-    .filter(g => g.itens.length), [grupos, sistema]);
+  // 10/12/2026: telas sem acesso continuam na sidebar, apagadas e com cadeado (não abrem)
+  const todosGrupos = useMemo(() => [...grupos, sistema].filter(g => g.itens.length), [grupos, sistema]);
   const todosItens = todosGrupos.flatMap(g => g.itens);
+  const itensLiberados = todosItens.filter(i => i.liberada);
 
   // Favoritas: a mesma lista da tela Início (por usuário, neste navegador)
   const chaveFav = `boxer_favoritas_${usuario?.id || ''}`;
@@ -92,6 +91,16 @@ export default function SidebarBoxer({ recolhida, onRecolher, onSair, carrinho }
   const Item = ({ i, sub }) => {
     const on = ativo(i);
     const fav = favoritas.includes(i.chave);
+    if (!i.liberada) {
+      return (
+        <div className={`${base} text-white/35 cursor-not-allowed ${sub && !recolhida ? '!py-1.5 text-[13px]' : ''}`}
+          title={recolhida ? `${i.nome} — sem acesso` : 'Você não tem acesso a esta tela. Peça a liberação ao administrador.'}>
+          {(!sub || recolhida) && i.icon && <i.icon size={recolhida ? 18 : 16} className="shrink-0" />}
+          {!recolhida && <span className="truncate flex-1">{i.nome}</span>}
+          {!recolhida && <Lock size={12} className="shrink-0" />}
+        </div>
+      );
+    }
     return (
       <div className={`${base} ${corItem(on)} cursor-pointer ${sub && !recolhida ? '!py-1.5 text-[13px]' : ''}`}
         role="link" tabIndex={0} title={recolhida ? i.nome : undefined}
@@ -216,7 +225,7 @@ export default function SidebarBoxer({ recolhida, onRecolher, onSair, carrinho }
         </div>
       </aside>
 
-      {buscando && <BuscaSidebar itens={todosItens} usuario={usuario} onAbrirTela={(i) => { setBuscando(false); abrir(i); }} onFechar={() => setBuscando(false)} />}
+      {buscando && <BuscaSidebar itens={itensLiberados} usuario={usuario} onAbrirTela={(i) => { setBuscando(false); abrir(i); }} onFechar={() => setBuscando(false)} />}
     </>
   );
 }
