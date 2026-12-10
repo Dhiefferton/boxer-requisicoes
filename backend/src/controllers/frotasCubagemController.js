@@ -149,7 +149,7 @@ export async function listarSimulacoes(req, res, next) {
   try {
     if (!(await exigir(req, res, 'ver'))) return;
     await garantir();
-    const r = await query(`SELECT id, criado_em, criado_por, veiculo_placa, titulo, origem, nota_numero, resultado
+    const r = await query(`SELECT id, criado_em, criado_por, veiculo_placa, titulo, origem, nota_numero, resultado, itens
                              FROM frotas_cubagens ORDER BY criado_em DESC LIMIT 50`);
     res.json(r.rows);
   } catch (err) { next(err); }

@@ -15,7 +15,7 @@ import {
 
 interface VeiculoCub { id: string; placa: string; modelo: string; tipo: string | null; status: string | null; cubagemTexto: string | null; bau: (Bau & { atualizadoEm?: string; atualizadoPor?: string }) | null }
 interface NotaImp { id: number; numero: string; data: string | null; fornecedor: string | null }
-interface SimResumo { id: number; criado_em: string; criado_por: string | null; veiculo_placa: string | null; titulo: string | null; origem: string; nota_numero: string | null; resultado: Partial<Resultado> | null }
+interface SimResumo { id: number; criado_em: string; criado_por: string | null; veiculo_placa: string | null; titulo: string | null; origem: string; nota_numero: string | null; resultado: Partial<Resultado> | null; itens?: ItemCubagem[] }
 
 const msgErro = (e: unknown) => (e as { response?: { data?: { erro?: string } } })?.response?.data?.erro || (e as Error)?.message || 'Erro'
 const inp = 'w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-navy-900 px-3 py-2 text-sm text-slate-900 dark:text-white outline-none focus:border-brand-400'
@@ -177,11 +177,24 @@ export function Cubagem() {
           <Card className="p-4">
             <p className="mb-2 flex items-center gap-1.5 text-sm font-semibold text-slate-700 dark:text-slate-200"><History size={15} /> Simulações salvas</p>
             {!historico.length && <p className="text-xs text-slate-500">Nenhuma ainda.</p>}
-            <div className="max-h-72 space-y-1 overflow-y-auto">
+            <div className="max-h-96 space-y-1.5 overflow-y-auto">
               {historico.map((h) => (
-                <button key={h.id} onClick={() => abrirSimulacao(h.id)} className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-xs hover:bg-slate-100 dark:hover:bg-navy-900">
-                  <span className="min-w-0 truncate text-slate-700 dark:text-slate-200">{h.titulo || `#${h.id}`} · {h.veiculo_placa || 'sem veículo'}</span>
-                  <span className="shrink-0 text-slate-400">{new Date(h.criado_em).toLocaleDateString('pt-BR')}</span>
+                <button key={h.id} onClick={() => abrirSimulacao(h.id)} className="block w-full rounded-lg border border-slate-100 dark:border-slate-700/60 px-2.5 py-2 text-left text-xs hover:bg-slate-100 dark:hover:bg-navy-900">
+                  <span className="flex items-center justify-between gap-2">
+                    <span className="min-w-0 truncate font-semibold text-slate-700 dark:text-slate-200">{h.titulo || `#${h.id}`} · {h.veiculo_placa || 'sem veículo'}</span>
+                    <span className="shrink-0 text-slate-400">{new Date(h.criado_em).toLocaleDateString('pt-BR')}{h.criado_por ? ` · ${h.criado_por.split(' ')[0]}` : ''}</span>
+                  </span>
+                  {(h.itens || []).slice(0, 8).map((i) => (
+                    <span key={i.sku} className="mt-0.5 flex gap-2 text-[11px] text-slate-600 dark:text-slate-300">
+                      <span className="shrink-0 font-mono text-brand-600">{i.sku}</span>
+                      <span className="min-w-0 flex-1 truncate">{i.descricao || '—'}</span>
+                      <span className="shrink-0 font-semibold">{i.quantidade} un</span>
+                    </span>
+                  ))}
+                  {(h.itens?.length || 0) > 8 && <span className="mt-0.5 block text-[11px] text-slate-400">+ {h.itens!.length - 8} produto(s)</span>}
+                  {h.resultado?.volumeM3 != null && (
+                    <span className="mt-1 block text-[11px] text-slate-500">{fmt(h.resultado.volumeM3)} m³ · {fmt(h.resultado.pesoKg, 0)} kg{h.resultado.cabe != null ? ` · ${h.resultado.cabe ? 'cabe' : 'não cabe'}` : ''}</span>
+                  )}
                 </button>
               ))}
             </div>
