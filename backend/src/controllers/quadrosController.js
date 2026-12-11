@@ -516,36 +516,42 @@ async function preencherNS(qid, cfg, c, cardId = null) {
 
 // GET /quadros/:qid/cards
 // Cópias que faltaram: orçamentos que chegaram em "Liberação de faturamento" nos últimos 15 dias e não têm
-// cópia nesta tela (ex.: a tela ficou um tempo sem "Orçamentos" marcado). Roda ao abrir a tela, no máximo a
-// cada 5 min, com tempo limitado; o que não der fica para a próxima abertura.
-const ultimaRecuperacao = new Map();
-async function recuperarCopiasOrcamentos(qid, usuario) {
-  if (Date.now() - (ultimaRecuperacao.get(qid) || 0) < 5 * 60000) return;
-  ultimaRecuperacao.set(qid, Date.now());
+// cópia nesta tela (ex.: a tela ficou um tempo sem "Orçamentos" marcado). Roda na rotina do cron (não ao abrir a
+// tela: a cópia completa é lenta), com tempo limitado; o que não der fica para a próxima rodada.
+export async function recuperarCopiasOrcamentos({ limiteMs = 15000 } = {}) {
+  const feitos = [];
   try {
     await garantirCopia();
-    const q = (await query(`SELECT copiar_de FROM bx_quadros WHERE id = $1 AND ativo`, [qid])).rows[0];
-    if (!Array.isArray(q?.copiar_de) || !q.copiar_de.includes('orcamentos')) return;
+    const qs = (await query(`SELECT id FROM bx_quadros WHERE ativo AND copiar_de @> '["orcamentos"]'::jsonb`)).rows;
+    const fim = Date.now() + limiteMs;
+    for (const { id: qid } of qs) feitos.push(...await recuperarDoQuadro(qid, fim));
+  } catch (e) { console.error('[Quadros] recuperar cópias:', e.message); }
+  return { copiados: feitos.length, cards: feitos };
+}
+async function recuperarDoQuadro(qid, fim) {
+  const feitos = [];
+  {
+    await garantirCopia();
     const cols = (await query(`SELECT chave, nome FROM orc_colunas WHERE ativo`)).rows.filter(c => ehLiberacao(c.nome)).map(c => c.chave);
-    if (!cols.length) return;
+    if (!cols.length) return feitos;
     const faltam = (await query(
       `SELECT DISTINCT m.pedido_id FROM pedidos_orcamento_movimentos m
          JOIN pedidos_orcamento p ON p.id = m.pedido_id
         WHERE m.tipo = 'movido' AND m.para_status = ANY($2::text[]) AND m.criado_em > NOW() - INTERVAL '15 days'
           AND NOT EXISTS (SELECT 1 FROM bx_quadro_cards c WHERE c.quadro_id = $1 AND c.origem_tela = 'orcamentos' AND c.origem_id = m.pedido_id)
         ORDER BY m.pedido_id LIMIT 40`, [qid, cols])).rows.map(r => r.pedido_id);
-    const fim = Date.now() + 8000;
     for (const id of faltam) {
-      if (Date.now() > fim) { ultimaRecuperacao.delete(qid); break; }
-      await copiarCardParaQuadro(qid, 'orcamentos', id, usuario).catch(e => console.error('[Quadros] recuperar cópia:', e.message));
+      if (Date.now() > fim) break;
+      const c = await copiarCardParaQuadro(qid, 'orcamentos', id, null).catch(e => { console.error('[Quadros] recuperar cópia:', e.message); return null; });
+      if (c) feitos.push(id);
     }
-  } catch (e) { console.error('[Quadros] recuperar cópias:', e.message); }
+  }
+  return feitos;
 }
 
 export async function listarCards(req, res, next) {
   try {
     const qid = req.quadro.id;
-    await recuperarCopiasOrcamentos(qid, null);
     await semearFormularioSac(qid);
     const cfg = await cfgDe(qid).ler();
     await preencherNS(qid, cfg, cfgDe(qid));

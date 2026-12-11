@@ -579,7 +579,11 @@ router.get('/cron', async (req, res) => {
     let pdm = null;
     try { pdm = await sincronizarPdmSeLigado(); }
     catch (e) { pdm = { erro: e.message }; console.error('[Cron ERP] PDM:', e.message); }
-    res.json({ sucesso: true, resultado, marketplace, faturamento, pdm });
+    // Notas de Serviços (e outras telas que copiam de Orçamentos): cópias que faltaram
+    let copias = null;
+    try { const { recuperarCopiasOrcamentos } = await import('../controllers/quadrosController.js'); copias = await recuperarCopiasOrcamentos({ limiteMs: 10000 }); }
+    catch (e) { copias = { erro: e.message }; console.error('[Cron ERP] cópias:', e.message); }
+    res.json({ sucesso: true, resultado, marketplace, faturamento, pdm, copias });
   } catch (err) {
     console.error('[Cron ERP] Erro:', err.message);
     res.status(500).json({ sucesso: false, erro: err.message });
