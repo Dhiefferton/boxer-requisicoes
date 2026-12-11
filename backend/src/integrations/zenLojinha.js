@@ -426,3 +426,6 @@ export async function vincularVendaZen(saleId) {
   if (!id) throw new Error(`Ordem de separação do pedido ${saleId} não retornou ID.`);
   return { ordemSeparacaoId: id, criouOrdem: true };
 }
+
+/** Cadastro do cliente no Zen (pelo id do card ou pelo CPF/CNPJ) — usado no laudo técnico da Garantia. */
+export const buscarPessoaZen = (pedido) => buscarPessoa(pedido);

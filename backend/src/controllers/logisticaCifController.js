@@ -27,6 +27,7 @@ export const salvarConfigCif = (req, res, next) => cfgCif.salvarConfig(req, res,
 export const adicionarOpcaoCif = (req, res, next) => cfgCif.adicionarOpcao(req, res, next);
 export const lerConfigCif = () => cfgCif.ler();
 export const idCampoCif = (c) => cfgCif.idCampoConfig(c);
+export const invalidarConfigCif = () => cfgCif.invalidar();
 
 // Só os pedidos finalizados a partir do lançamento da tela entram sozinhos
 const INICIO_CIF = '2026-11-03T00:00:00-03:00';
@@ -111,6 +112,15 @@ export async function moverPedidoCif(req, res, next) {
     const faltando = voltandoAdmin ? [] : cfg.campos.filter(c => c.coluna === atual && exigidoAgora(c, cfg.campos, valores, cfgCif.idCampoConfig) && c.tipo !== 'anexo'
       && !String(valores[cfgCif.idCampoConfig(c)] ?? '').replace(/[\[\]"]/g, '').trim());
     if (faltando.length) return res.status(400).json({ erro: `Preencha antes de sair de "${col.get(atual)?.nome || atual}": ${faltando.map(c => c.rotulo).join(', ')}.` });
+    // Em Manutenção: só sai com o laudo técnico gerado depois da última mudança dos dados dele
+    if (!voltandoAdmin) {
+      const { colunaManutencao, situacaoLaudo } = await import('./laudoGarantiaController.js');
+      if (atual === colunaManutencao(cfg)) {
+        const s = await situacaoLaudo(p);
+        if (!s.tem) return res.status(400).json({ erro: `Gere o laudo técnico antes de sair de "${col.get(atual)?.nome || atual}" (botão "Laudo técnico" no card).`, laudo: true });
+        if (!s.emDia) return res.status(400).json({ erro: 'Os dados do laudo técnico mudaram depois que ele foi gerado. Gere o laudo de novo antes de mover o card.', laudo: true });
+      }
+    }
     const r = await query(`UPDATE lojinha_boxer_pedidos SET cif_status = $2 WHERE id = $1 RETURNING *`, [p.id, status]);
     await registrarMovLoj(r.rows[0], 'cif_movido', {
       de: atual, para: status, usuario: req.usuario,

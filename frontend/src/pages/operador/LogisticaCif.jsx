@@ -20,6 +20,7 @@ import PainelMovimentacao from '../../components/operador/PainelMovimentacao';
 import { FotosProvider, FaixaFotosCard, FotosCampo } from '../../components/operador/FotosOrcamento';
 import { useFasesPassadas, CaixaFase } from '../../components/operador/FaseAnterior';
 import TratativaSAC from '../../components/operador/TratativaSAC';
+import LaudoTecnico from '../../components/operador/LaudoTecnico';
 import { Editor, Valor, SO_LEITURA, valorLista, obrigatorioAgora, visivelAgora, EtiquetasDoCard, lerRegistro, regraBloqueiaMover } from '../../components/operador/CamposCardOrcamento';
 import { combinaBusca, montarColunas as colunasLojinha, Pilula, Coluna, InfoLiberacao, DadosPedido } from './LojinhaBoxer';
 import { NomeTela } from '../../utils/nomesTelas';
@@ -402,6 +403,9 @@ function CardAbertoCif({ p, cfg, cfgLoj, colunas, colLoj, botoes = {}, carregar,
     const c = colunas.find(x => x.status === status);
     return status === 'entrada' || /^entrada/i.test(String(c?.titulo || '').trim());
   };
+  // Em Manutenção: laudo técnico (obrigatório para sair da fase)
+  const ehManutencao = (status) => status === 'col_mw0zir4c_2'
+    || /^em manuten/.test(String(colunas.find(x => x.status === status)?.titulo || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim());
   const [imprimindo, setImprimindo] = useState(false);
   async function imprimirEtiqueta() {
     const janela = abrirJanelaEtiqueta();
@@ -585,6 +589,7 @@ function CardAbertoCif({ p, cfg, cfgLoj, colunas, colLoj, botoes = {}, carregar,
               ? <dl className="flex flex-col gap-4">{camposAtuais.map(c => blocoCampo(c, true))}</dl>
               : <p className="text-xs text-[var(--c-suave)] py-4">Esta coluna não tem campos para preencher.{botoes.configurar ? ' Crie em Configurar (engrenagem da coluna).' : ''}</p>}
             {ehEntrada(atual) && botaoEtiqueta}
+            {ehManutencao(atual) && <LaudoTecnico p={p} antesDeGerar={async () => !sujo || await salvar()} />}
             <StatusAutoSalvar salvando={auto.salvando} pendente={sujo} salvoEm={auto.salvoEm} erro={auto.erroSalvar} onSalvar={auto.salvarAgora} onDescartar={auto.descartar} />
           </div>
 
