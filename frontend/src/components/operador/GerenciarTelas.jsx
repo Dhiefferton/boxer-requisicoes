@@ -105,7 +105,11 @@ export default function GerenciarTelas({ criarRapido = true }) {
                   const marcado = (q.copiar_de || []).includes(o.chave);
                   return (
                     <button key={o.chave} disabled={ocupado === `q${q.id}`}
-                      onClick={() => editarQuadro(q, { copiar_de: marcado ? q.copiar_de.filter(k => k !== o.chave) : [...(q.copiar_de || []), o.chave] })}
+                      onClick={() => {
+                        // Desmarcar para de criar as cópias dos cards: pede confirmação (evita desmarcar sem querer)
+                        if (marcado && !confirm(`Parar de copiar para "${q.nome}" os cards de ${o.nome} que chegam em Liberação de faturamento?`)) return;
+                        editarQuadro(q, { copiar_de: marcado ? q.copiar_de.filter(k => k !== o.chave) : [...(q.copiar_de || []), o.chave] });
+                      }}
                       className={`flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border disabled:opacity-40 ${marcado ? 'border-[var(--c-destaque)] bg-[var(--c-destaque)]/15 text-[var(--c-destaque-claro)]' : 'border-[var(--c-borda)] text-[var(--c-suave)] hover:text-[var(--c-texto)]'}`}>
                       {marcado && <Check size={10} />}{o.nome}
                     </button>

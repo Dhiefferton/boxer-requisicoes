@@ -347,6 +347,7 @@ router.get('/debug-campos-lojinha', async (req, res) => {
 });
 
 // Ex: GET /api/erp/copiar-cards-quadro?secret=...&quadro=Notas de Serviços&origem=orcamentos&colunas=nao_liberado,liberado_saida[&executar=1]
+//     ou &ids=1597,1537 (cards específicos, em qualquer coluna)
 // Copia para uma tela criada os cards que estão hoje nessas colunas (Orçamentos: pedidos_orcamento.status;
 // Lojinha: status; Garantia: cif_status). Não duplica. Sem executar=1 só mostra o que seria copiado.
 router.get('/copiar-cards-quadro', async (req, res) => {
@@ -357,13 +358,17 @@ router.get('/copiar-cards-quadro', async (req, res) => {
     if (!q) return res.status(404).json({ erro: `Tela "${nomeQ}" não encontrada.` });
     const origem = String(req.query.origem || '');
     const colunas = String(req.query.colunas || '').split(',').map(x => x.trim()).filter(Boolean);
-    if (!colunas.length) return res.status(400).json({ erro: 'Informe colunas=chave1,chave2' });
+    // ids=1,2,3: copia esses cards, em qualquer coluna (ex.: os que passaram por Liberação de faturamento sem cópia)
+    const ids = String(req.query.ids || '').split(',').map(x => parseInt(x)).filter(n => n > 0);
+    if (!colunas.length && !ids.length) return res.status(400).json({ erro: 'Informe colunas=chave1,chave2 ou ids=1,2,3' });
     const sql = origem === 'orcamentos' ? `SELECT id, status AS coluna, cliente_nome AS nome FROM pedidos_orcamento WHERE status = ANY($1::text[]) ORDER BY id`
       : origem === 'lojinha' ? `SELECT id, status AS coluna, numero_pedido AS nome FROM lojinha_boxer_pedidos WHERE status = ANY($1::text[]) ORDER BY id`
       : origem === 'logistica_cif' ? `SELECT id, cif_status AS coluna, numero_pedido AS nome FROM lojinha_boxer_pedidos WHERE cif_status = ANY($1::text[]) ORDER BY id`
       : null;
     if (!sql) return res.status(400).json({ erro: 'origem = orcamentos | lojinha | logistica_cif' });
-    const cards = (await query(sql, [colunas])).rows;
+    const cards = ids.length
+      ? (await query(sql.replace(/WHERE (\w+) = ANY\(\$1::text\[\]\)/, 'WHERE id = ANY($1::int[])'), [ids])).rows
+      : (await query(sql, [colunas])).rows;
     const ja = new Set((await query(`SELECT origem_id FROM bx_quadro_cards WHERE quadro_id = $1 AND origem_tela = $2`, [q.id, origem]).catch(() => ({ rows: [] }))).rows.map(r => r.origem_id));
     const novos = cards.filter(c => !ja.has(c.id));
     // atualizar=1: refaz a cópia completa (campos, fotos, histórico, e-mails) das cópias que já existem nesta tela
@@ -376,7 +381,7 @@ router.get('/copiar-cards-quadro', async (req, res) => {
       }
       return res.json({ quadro: q, atualizados: feitos, erros });
     }
-    if (req.query.executar !== '1') return res.json({ quadro: q, total: cards.length, ja_copiados: cards.length - novos.length, a_copiar: novos.length, por_coluna: colunas.map(k => ({ coluna: k, cards: novos.filter(c => c.coluna === k).length })) });
+    if (req.query.executar !== '1') return res.json({ quadro: q, total: cards.length, ja_copiados: cards.length - novos.length, a_copiar: novos.length, por_coluna: colunas.map(k => ({ coluna: k, cards: novos.filter(c => c.coluna === k).length })), ids_a_copiar: novos.map(c => c.id) });
     let copiados = 0; const erros = [];
     for (const c of novos) {
       try { if (await copiarCardParaQuadro(q.id, origem, c.id, null)) copiados++; }
