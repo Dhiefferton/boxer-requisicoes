@@ -31,7 +31,7 @@ export async function imprimirLaudo(id) {
   setTimeout(() => { f.remove(); URL.revokeObjectURL(url); }, 10 * 60000);
 }
 
-export default function LaudoTecnico({ p, antesDeGerar, somenteVer = false, podeExcluir = true, onMudou }) {
+export default function LaudoTecnico({ p, antesDeGerar, somenteVer = false, podeExcluir = true, onMudou, opcional = false }) {
   const [info, setInfo] = useState(null);
   const [carregando, setCarregando] = useState(true);
   const [gerando, setGerando] = useState(false);
@@ -103,9 +103,11 @@ export default function LaudoTecnico({ p, antesDeGerar, somenteVer = false, pode
       {carregando && !info ? <p className="flex items-center gap-2 text-[11px] text-[var(--c-suave)]"><Spinner size={12} /> Montando o laudo…</p> : info && <>
         {!somenteVer && <>
         {ultimo && info.em_dia
-          ? <p className="flex items-center gap-1.5 text-[11px] font-semibold text-green-600"><Check size={13} /> Laudo em dia (versão {ultimo.versao}) — o card já pode sair de Em Manutenção.</p>
+          ? <p className="flex items-center gap-1.5 text-[11px] font-semibold text-green-600"><Check size={13} /> Laudo em dia (versão {ultimo.versao}){opcional ? '.' : ' — o card já pode sair de Em Manutenção.'}</p>
           : ultimo
-          ? <p className="flex items-center gap-1.5 text-[11px] font-semibold text-amber-600"><AlertTriangle size={13} /> Os dados mudaram depois da versão {ultimo.versao}. Gere o laudo de novo.</p>
+          ? <p className="flex items-center gap-1.5 text-[11px] font-semibold text-amber-600"><AlertTriangle size={13} /> Os dados mudaram depois da versão {ultimo.versao}. {opcional ? 'Gere de novo se for usar o laudo.' : 'Gere o laudo de novo.'}</p>
+          : opcional
+          ? <p className="text-[11px] text-[var(--c-suave)]">Perda de garantia: o laudo é opcional para mover o card.</p>
           : <p className="flex items-center gap-1.5 text-[11px] font-semibold text-amber-600"><AlertTriangle size={13} /> Gere o laudo antes de mover o card.</p>}
         {info.faltando?.length > 0 && (
           <div className="rounded-lg border border-red-500/30 bg-red-500/5 p-2 text-[11px] text-red-500">

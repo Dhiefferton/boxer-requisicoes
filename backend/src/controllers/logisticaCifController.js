@@ -118,8 +118,8 @@ export async function moverPedidoCif(req, res, next) {
     const faltando = voltandoAdmin ? [] : cfg.campos.filter(c => c.coluna === atual && !naoExigeNaPerda(c) && exigidoAgora(c, cfg.campos, valores, cfgCif.idCampoConfig) && c.tipo !== 'anexo'
       && !String(valores[cfgCif.idCampoConfig(c)] ?? '').replace(/[\[\]"]/g, '').trim());
     if (faltando.length) return res.status(400).json({ erro: `Preencha antes de sair de "${col.get(atual)?.nome || atual}": ${faltando.map(c => c.rotulo).join(', ')}.` });
-    // Em Manutenção: só sai com o laudo técnico gerado depois da última mudança dos dados dele
-    if (!voltandoAdmin) {
+    // Em Manutenção: só sai com o laudo técnico gerado depois da última mudança dos dados dele (perda de garantia não exige laudo)
+    if (!voltandoAdmin && !perda) {
       const { colunaManutencao, situacaoLaudo } = await import('./laudoGarantiaController.js');
       if (atual === colunaManutencao(cfg)) {
         const s = await situacaoLaudo(p);

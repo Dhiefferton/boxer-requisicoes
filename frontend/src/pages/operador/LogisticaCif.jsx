@@ -610,7 +610,7 @@ function CardAbertoCif({ p, cfg, cfgLoj, colunas, colLoj, botoes = {}, carregar,
               ? <dl className="flex flex-col gap-4">{camposAtuais.map(c => blocoCampo(c, true))}</dl>
               : <p className="text-xs text-[var(--c-suave)] py-4">Esta coluna não tem campos para preencher.{botoes.configurar ? ' Crie em Configurar (engrenagem da coluna).' : ''}</p>}
             {ehEntrada(atual) && botaoEtiqueta}
-            {ehManutencao(atual) && <LaudoTecnico p={p} antesDeGerar={async () => !sujo || await salvar()} onMudou={carregar} />}
+            {ehManutencao(atual) && <LaudoTecnico p={p} antesDeGerar={async () => !sujo || await salvar()} onMudou={carregar} opcional={perdaGarantia} />}
             {!ehManutencao(atual) && p.laudo && <LaudoTecnico p={p} somenteVer podeExcluir={isAdmin} onMudou={carregar} />}
             <StatusAutoSalvar salvando={auto.salvando} pendente={sujo} salvoEm={auto.salvoEm} erro={auto.erroSalvar} onSalvar={auto.salvarAgora} onDescartar={auto.descartar} />
           </div>
