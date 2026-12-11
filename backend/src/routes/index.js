@@ -53,6 +53,8 @@ import {
   buscarPedidoZenLojinha, criarPedidoLojinhaFaturada,
 } from '../controllers/lojinhaController.js';
 import { acessoCif, listarPedidosCif, moverPedidoCif, editarCamposCif, renomearCif, verConfigCif, salvarConfigCif, adicionarOpcaoCif, importarEntradaGarantia, verTratativaCif, anexoTratativaCif, excluirPedidoCif, criarOrcamentoPerda } from '../controllers/logisticaCifController.js';
+import { listarUsuariosAgenda, listarTarefas, verTarefa, criarTarefa, editarTarefa, redirecionarTarefa, comentarTarefa, anexarTarefa, baixarAnexoAgenda, excluirAnexoAgenda, excluirTarefa, listarCompromissos, criarCompromisso, editarCompromisso, excluirCompromisso } from '../controllers/agendaController.js';
+import { listarNotificacoes, marcarLidas } from '../controllers/notificacoesController.js';
 import { verLaudoCif, gerarLaudoCif, pdfLaudoCif, excluirLaudoCif } from '../controllers/laudoGarantiaController.js';
 import {
   estadoImportacao as estadoImpRel, listarPipesPipefy as listarPipesPipefyRel, importarLote as importarLoteRel,
@@ -397,6 +399,26 @@ router.post('/quadros/:qid/config',           ...qd, exigirPerfil('admin'), salv
 router.post('/quadros/:qid/config/campos/:id/opcoes', ...qd, adicionarOpcaoQuadro);
 
 const cif = [autenticar, acessoCif];
+// Agenda Boxer (tarefas e compromissos) — todos com login; cada um vê só o que é seu ou compartilhado com ele
+router.get('/agenda/usuarios',                 autenticar, listarUsuariosAgenda);
+router.get('/agenda/tarefas',                  autenticar, listarTarefas);
+router.post('/agenda/tarefas',                 autenticar, criarTarefa);
+router.get('/agenda/tarefas/:id',              autenticar, verTarefa);
+router.patch('/agenda/tarefas/:id',            autenticar, editarTarefa);
+router.delete('/agenda/tarefas/:id',           autenticar, excluirTarefa);
+router.post('/agenda/tarefas/:id/redirecionar', autenticar, redirecionarTarefa);
+router.post('/agenda/tarefas/:id/comentarios', autenticar, comentarTarefa);
+router.post('/agenda/tarefas/:id/anexos',      autenticar, anexarTarefa);
+router.get('/agenda/anexos/:id',               autenticar, baixarAnexoAgenda);
+router.delete('/agenda/anexos/:id',            autenticar, excluirAnexoAgenda);
+router.get('/agenda/compromissos',             autenticar, listarCompromissos);
+router.post('/agenda/compromissos',            autenticar, criarCompromisso);
+router.patch('/agenda/compromissos/:id',       autenticar, editarCompromisso);
+router.delete('/agenda/compromissos/:id',      autenticar, excluirCompromisso);
+// Sino: novidades do sistema e avisos pessoais
+router.get('/notificacoes',                    autenticar, listarNotificacoes);
+router.post('/notificacoes/lidas',             autenticar, marcarLidas);
+
 router.get('/logistica-cif/pedidos',              ...cif, listarPedidosCif);
 router.post('/logistica-cif/importar-entrada',      ...cif, exigirPerfil('admin'), importarEntradaGarantia); // "Trazer do Pipefy" (só lê o Pipefy)
 router.get('/logistica-cif/pedidos/:id/nf/:tipo', ...cif, arquivoNotaLojinha);

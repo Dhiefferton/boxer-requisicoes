@@ -1,0 +1,35 @@
+// ============================================================
+// data/novidades.js — Novidades do sistema (sino do topo)
+// ============================================================
+// REGRA (Dhiefferton, 11/12/2026): toda alteração entra aqui com o que mudou e como usar.
+// Tela nova: tipo 'tela_nova' → faixa "Novo" no menu + cartão no Início por 7 dias (contados a
+// partir de quando a novidade chegou ao banco, ou seja, do deploy) e mensagem de boas-vindas
+// na primeira vez que a pessoa abre a tela.
+// Campos: chave (única, nunca mudar), tipo ('novidade' | 'tela_nova'), tela (chave de utils/telas.js;
+// só quem vê a tela recebe), titulo, texto (o que mudou), como_usar, link, itens (boas-vindas).
+// ============================================================
+export const NOVIDADES = [
+  {
+    chave: '2026-12-11-agenda-boxer',
+    tipo: 'tela_nova',
+    tela: 'agenda',
+    titulo: 'Agenda Boxer',
+    texto: 'Esta tela foi criada para você criar e compartilhar tarefas com os colaboradores, além de marcar compromissos e reuniões.',
+    como_usar: 'Menu › Agenda Boxer. Em Tarefas, clique em "Nova tarefa", escolha o responsável e, se quiser, compartilhe com mais pessoas. Em Agenda, clique em "Compromisso" para marcar uma reunião e convidar participantes.',
+    link: '/agenda',
+    itens: [
+      'Cada pessoa vê somente o que cria e o que é compartilhado com ela.',
+      'Você pode redirecionar uma tarefa para qualquer pessoa com login no sistema.',
+      'O uso é opcional.',
+    ],
+  },
+  {
+    chave: '2026-12-11-novidades-sino',
+    tipo: 'novidade',
+    tela: null,
+    titulo: 'Novidades e avisos no sino',
+    texto: 'O sino no topo (e no menu do celular) mostra o que mudou no sistema e os avisos da Agenda Boxer: tarefa recebida, redirecionada, comentada e convites para reunião.',
+    como_usar: 'Clique no sino para ver. O número vermelho mostra quantas você ainda não leu; clique na novidade para abrir a tela.',
+    link: null,
+  },
+];

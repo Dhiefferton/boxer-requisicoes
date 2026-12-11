@@ -19,6 +19,8 @@ import api from '../services/api';
 import { Search, X, LayoutTemplate, Radar, Users, Fuel, FileText, UserCog, Settings } from 'lucide-react';
 import { construtorService } from '../services/api';
 import { ExternalLink, Gauge, ListChecks, RefreshCcw, PackageCheck, ScanLine, Smartphone, CarFront, CalendarDays, Route, ClipboardCheck, Calculator } from 'lucide-react';
+import { useNotificacoes } from '../utils/notificacoes';
+import { Sparkles } from 'lucide-react';
 import { ICONES_MODULO, semAcento, SISTEMA, GRUPOS, CORES_MODULO, CORES_QUADROS, useSidebarNova, montarModulos, usePermissoesWms } from '../utils/menuSistema';
 
 const AZUL = 'var(--c-destaque)';
@@ -98,6 +100,7 @@ export default function InicioNovo() {
   const outraPessoa = verDe && pessoas ? pessoas.find(x => String(x.id) === String(verDe)) : null;
   const primeiroNome = String(usuario?.nome || '').split(' ')[0];
   const sidebarNova = useSidebarNova();
+  const { destaques, notificacoes } = useNotificacoes();
 
   return (
     <div className="space-y-6 max-w-[1500px] mx-auto">
@@ -115,6 +118,22 @@ export default function InicioNovo() {
           )}
         </div>
       </div>
+
+      {/* Telas novas em destaque (7 dias desde o lançamento) */}
+      {destaques.length > 0 && (
+        <div className="grid gap-3 sm:grid-cols-2">
+          {destaques.map(d => (
+            <div key={d.id} className="rounded-2xl border border-[#85B7EB] bg-[var(--c-superficie)] p-4 flex items-center gap-3">
+              <span className="w-10 h-10 rounded-xl bg-[#E6ECF8] text-[#042f8e] flex items-center justify-center shrink-0"><Sparkles size={20} /></span>
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-bold text-[var(--c-texto)]">Novo: {d.titulo} <span className="ml-1 align-middle bg-amber-400 text-[#412402] text-[10px] font-bold rounded-full px-1.5 py-px">Novo</span></p>
+                <p className="text-xs text-[var(--c-suave)] truncate">{notificacoes.find(n => n.id === d.id)?.texto || 'Tela nova no sistema'}</p>
+              </div>
+              {d.link && <button onClick={() => navigate(d.link)} className="px-4 py-2 rounded-xl bg-[#042f8e] text-white text-xs font-semibold hover:bg-[#0a3fb0] shrink-0">Abrir</button>}
+            </div>
+          ))}
+        </div>
+      )}
 
       {/* Desempenho de quem está logado (o que a pessoa fez nas telas) */}
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">

@@ -31,6 +31,31 @@ api.interceptors.response.use(
   }
 );
 
+// Agenda Boxer (tarefas e compromissos)
+export const agendaService = {
+  usuarios:        ()             => api.get('/agenda/usuarios'),
+  tarefas:         (filtro)       => api.get('/agenda/tarefas', { params: { filtro }, timeout: 20000 }),
+  tarefa:          (id)           => api.get(`/agenda/tarefas/${id}`),
+  criarTarefa:     (dados)        => api.post('/agenda/tarefas', dados),
+  editarTarefa:    (id, dados)    => api.patch(`/agenda/tarefas/${id}`, dados),
+  excluirTarefa:   (id)           => api.delete(`/agenda/tarefas/${id}`),
+  redirecionar:    (id, usuario_id, recado) => api.post(`/agenda/tarefas/${id}/redirecionar`, { usuario_id, recado }),
+  comentar:        (id, texto)    => api.post(`/agenda/tarefas/${id}/comentarios`, { texto }),
+  anexar:          (id, nome, arquivo) => api.post(`/agenda/tarefas/${id}/anexos`, { nome, arquivo }, { timeout: 60000 }),
+  baixarAnexo:     (id)           => api.get(`/agenda/anexos/${id}`, { responseType: 'blob', timeout: 60000 }),
+  excluirAnexo:    (id)           => api.delete(`/agenda/anexos/${id}`),
+  compromissos:    (de, ate)      => api.get('/agenda/compromissos', { params: { de, ate }, timeout: 20000 }),
+  criarCompromisso: (dados)       => api.post('/agenda/compromissos', dados),
+  editarCompromisso: (id, dados)  => api.patch(`/agenda/compromissos/${id}`, dados),
+  excluirCompromisso: (id)        => api.delete(`/agenda/compromissos/${id}`),
+};
+
+// Sino: novidades do sistema e avisos pessoais
+export const notificacoesService = {
+  listar:  ()    => api.get('/notificacoes', { timeout: 20000 }),
+  lidas:   (ids) => api.post('/notificacoes/lidas', { ids }),
+};
+
 export const authService = {
   login:       (email, senha)              => api.post('/auth/login', { email, senha }),
   me:          ()                          => api.get('/auth/me'),

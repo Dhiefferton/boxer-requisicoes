@@ -10,8 +10,10 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
   Search, Home, Star, ChevronDown, Truck, Boxes, Warehouse, CarFront, Settings, Plus, LayoutTemplate,
-  Database, Sun, Moon, Lock, LogOut, PanelLeftClose, PanelLeftOpen, ShoppingCart, X, ExternalLink, ShieldCheck,
+  Database, Sun, Moon, Lock, LogOut, PanelLeftClose, PanelLeftOpen, ShoppingCart, X, ExternalLink, ShieldCheck, CalendarCheck,
 } from 'lucide-react';
+import SinoNotificacoes from './SinoNotificacoes';
+import { useNotificacoes, emDestaque } from '../../utils/notificacoes';
 import { useAuth } from '../../context/AuthContext';
 import { useTema } from '../../context/TemaContext';
 import { veTela } from '../../utils/telas';
@@ -47,7 +49,10 @@ export default function SidebarBoxer({ recolhida: recolhidaProp, onRecolher, onS
   }), [usuario, construtor]);
   // 10/12/2026: telas sem acesso continuam na sidebar, apagadas e com cadeado (não abrem)
   const todosGrupos = useMemo(() => [...grupos, sistema].filter(g => g.itens.length), [grupos, sistema]);
-  const todosItens = todosGrupos.flatMap(g => g.itens);
+  // Agenda Boxer: logo abaixo do Início, para todos (uso opcional); "Novo" enquanto estiver em destaque
+  const { destaques } = useNotificacoes();
+  const itemAgenda = { chave: 'agenda', rota: '/agenda', nome: 'Agenda Boxer', icon: CalendarCheck, liberada: veTela(usuario, 'agenda'), novo: emDestaque(destaques, 'agenda') };
+  const todosItens = [itemAgenda, ...todosGrupos.flatMap(g => g.itens)];
   const itensLiberados = todosItens.filter(i => i.liberada);
 
   // Favoritas: a mesma lista da tela Início (por usuário, neste navegador)
@@ -105,12 +110,15 @@ export default function SidebarBoxer({ recolhida: recolhidaProp, onRecolher, onS
       );
     }
     return (
-      <div className={`${base} ${corItem(on)} cursor-pointer ${sub && !recolhida ? '!py-1.5 text-[13px]' : ''}`}
+      <div className={`${base} ${corItem(on)} cursor-pointer relative ${i.novo && !on ? 'ring-1 ring-amber-400/60 bg-white/[0.05]' : ''} ${sub && !recolhida ? '!py-1.5 text-[13px]' : ''}`}
         role="link" tabIndex={0} title={recolhida ? i.nome : undefined}
         onClick={() => abrir(i)} onKeyDown={e => { if (e.key === 'Enter') abrir(i); }}>
         {(!sub || recolhida) && i.icon && <i.icon size={recolhida ? 18 : 16} className="shrink-0" />}
         {!recolhida && <span className="truncate flex-1">{i.nome}</span>}
-        {!recolhida && !['admin', 'integracoes', 'telas', 'construtor'].includes(i.chave) && (
+        {i.novo && (recolhida
+          ? <span className="absolute top-1 right-1.5 w-2 h-2 rounded-full bg-amber-400" />
+          : <span className="shrink-0 bg-amber-400 text-[#412402] text-[10px] font-bold rounded-full px-1.5 py-px">Novo</span>)}
+        {!recolhida && !i.novo && !['admin', 'integracoes', 'telas', 'construtor'].includes(i.chave) && (
           <button onClick={e => { e.stopPropagation(); alternarFavorita(i.chave); }} aria-label={fav ? 'Tirar das favoritas' : 'Favoritar'}
             className={`shrink-0 ${fav ? 'opacity-100' : 'opacity-0 group-hover:opacity-60 hover:!opacity-100'}`}>
             <Star size={13} className={fav ? 'text-amber-400 fill-amber-400' : ''} />
@@ -143,6 +151,8 @@ export default function SidebarBoxer({ recolhida: recolhidaProp, onRecolher, onS
           <NavLink to="/inicio" onClick={() => celular && onFechar?.()} title={recolhida ? 'Início' : undefined} className={({ isActive }) => `${base} ${corItem(isActive)}`}>
             <Home size={recolhida ? 18 : 16} className="shrink-0" />{!recolhida && <span>Início</span>}
           </NavLink>
+          {itemAgenda.liberada && <Item i={itemAgenda} />}
+          <SinoNotificacoes variante="sidebar" recolhida={recolhida} aoAbrirLink={() => celular && onFechar?.()} />
           {carrinho && (
             <div className={`${base} ${corItem(false)} cursor-pointer relative`} role="button" tabIndex={0} onClick={() => { carrinho.abrir(); if (celular) onFechar?.(); }} title={recolhida ? 'Carrinho' : undefined}>
               <ShoppingCart size={recolhida ? 18 : 16} className="shrink-0" />

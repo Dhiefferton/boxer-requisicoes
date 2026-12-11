@@ -14,6 +14,8 @@ import { useLocation } from 'react-router-dom';
 import BotaoTema from '../ui/BotaoTema';
 import logoBoxer from '../../assets/logo-boxer.svg';
 import BarraTopo from './BarraTopo';
+import SinoNotificacoes from './SinoNotificacoes';
+import AvisosDeTela from './AvisosDeTela';
 import SidebarBoxer, { LARGURA_SIDEBAR } from './SidebarBoxer';
 import { useSidebarNova } from '../../utils/menuSistema';
 import { useTema } from '../../context/TemaContext';
@@ -188,8 +190,9 @@ export default function AppLayout({ children }) {
               <img src={logoBoxer} alt="Boxer" className="w-7 h-7 shrink-0" />
               <span className="font-semibold text-[15px] truncate">Boxer Operações</span>
             </NavLink>
+            <div className="ml-auto"><SinoNotificacoes variante="escuro" /></div>
             {usuario?.perfil === 'colaborador' && (
-              <button onClick={() => setCartOpen(true)} aria-label="Carrinho" className="ml-auto relative p-2.5 rounded-lg text-white/80 hover:text-white hover:bg-white/[0.08]">
+              <button onClick={() => setCartOpen(true)} aria-label="Carrinho" className="relative p-2.5 rounded-lg text-white/80 hover:text-white hover:bg-white/[0.08]">
                 <ShoppingCart size={20} />
                 {totalItens > 0 && <span className="absolute top-1 right-1 w-4 h-4 bg-[#0005e1] rounded-full text-white text-[10px] font-bold flex items-center justify-center">{totalItens > 9 ? '9+' : totalItens}</span>}
               </button>
@@ -273,6 +276,7 @@ export default function AppLayout({ children }) {
             Atenção: o armazenamento de vídeos está em <b>{alertaBlob.pct}%</b> da cota grátis ({alertaBlob.item}). Ao passar de 100% a Vercel bloqueia os vídeos por 30 dias — clique para ver e liberar espaço.
           </NavLink>
         )}
+        <AvisosDeTela />
         {soVer && <p className="mb-3 text-xs rounded-xl px-3 py-2 border border-amber-500/30 bg-amber-500/10 text-amber-400">Você só pode visualizar esta tela. Para alterar algo, peça a liberação ao administrador.</p>}
         {children}
       </main>

@@ -34,6 +34,7 @@ export const TELAS = [
   { chave: 'wms',                    nome: 'Armazém (WMS)' },
   { chave: 'frotas',                 nome: 'Frotas' },
   { chave: 'painel',                 nome: 'Painel Logístico' },
+  { chave: 'agenda',                 nome: 'Agenda Boxer' },
 ];
 const CHAVES = new Set(TELAS.map(t => t.chave));
 // Telas criadas pelo admin (quadros): quadro_<id>

@@ -13,6 +13,7 @@ import { useTema } from '../../context/TemaContext';
 import { veTela } from '../../utils/telas';
 import api, { construtorService } from '../../services/api';
 import logoBoxer from '../../assets/logo-boxer.svg';
+import SinoNotificacoes from './SinoNotificacoes';
 
 const iniciais = (n) => String(n || '?').trim().split(/\s+/).filter(Boolean).slice(0, 2).map(x => x[0]).join('').toUpperCase();
 
@@ -107,6 +108,7 @@ export default function BarraTopo({ onSair, carrinho = null }) {
           </button>
         )}
 
+        <SinoNotificacoes />
         {/* Avatar: tema, senha e sair */}
         <div ref={avatar} className="relative shrink-0">
           <button onClick={() => setMenu(m => !m)} title={usuario?.nome}

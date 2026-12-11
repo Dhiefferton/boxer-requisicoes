@@ -28,6 +28,7 @@ const WmsApp = lazy(() => import('./wms/WmsApp'));
 const PainelLogistico = lazy(() => import('./pages/operador/PainelLogistico'));
 import Construtor from './pages/operador/Construtor';
 import Inicio from './pages/Inicio';
+import AgendaBoxer from './pages/AgendaBoxer';
 import Databases from './pages/operador/Databases';
 import Armazenamento from './pages/operador/Armazenamento';
 import Relatorios from './pages/operador/Relatorios';
@@ -174,6 +175,9 @@ export default function App() {
             } />
             <Route path="/inventario/:id/recontar" element={
               <RotaTela tela="inventario" recontagem><InventarioContagem key="recontagem" modo="recontagem" /></RotaTela>
+            } />
+            <Route path="/agenda" element={
+              <RotaTela tela="agenda"><AgendaBoxer /></RotaTela>
             } />
             <Route path="/inicio" element={<RotaProtegida semMenu><Inicio /></RotaProtegida>} />
             <Route path="/"  element={<Navigate to="/inicio" replace />} />

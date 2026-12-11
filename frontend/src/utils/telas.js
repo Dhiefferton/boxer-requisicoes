@@ -47,6 +47,8 @@ export const TELAS = [
   { chave: 'frotas',     nome: 'Frotas',                rotas: ['/frotas'],               legado: () => 'nenhum' },
   // Painel Logístico (mesma tela, mesmo login): "Só ver" = leitura; "Ver e mexer" = importa planilhas e grava metas
   { chave: 'painel',     nome: 'Painel Logístico',      rotas: ['/painel-logistico'],     legado: u => perfilEm(u, 'admin') ? 'editar' : 'nenhum' },
+  // Agenda Boxer (11/12/2026): uso opcional, liberada para todos; cada um vê só o que é seu ou compartilhado com ele
+  { chave: 'agenda',     nome: 'Agenda Boxer',          rotas: ['/agenda'],               legado: () => 'editar', sempre: 'editar' },
   { chave: 'orcamentos', nome: 'Orçamentos',            rotas: ['/pedidos-orcamento'],
     legado: u => perfilEm(u, 'operador', 'admin') ? 'editar' : ORCAMENTOS_SOMENTE_LEITURA.includes(email(u)) ? 'ver' : 'nenhum' },
 ];
