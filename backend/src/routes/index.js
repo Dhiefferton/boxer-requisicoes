@@ -53,7 +53,7 @@ import {
   buscarPedidoZenLojinha, criarPedidoLojinhaFaturada,
 } from '../controllers/lojinhaController.js';
 import { acessoCif, listarPedidosCif, moverPedidoCif, editarCamposCif, renomearCif, verConfigCif, salvarConfigCif, adicionarOpcaoCif, importarEntradaGarantia, verTratativaCif, anexoTratativaCif, excluirPedidoCif, criarOrcamentoPerda } from '../controllers/logisticaCifController.js';
-import { verLaudoCif, gerarLaudoCif, pdfLaudoCif } from '../controllers/laudoGarantiaController.js';
+import { verLaudoCif, gerarLaudoCif, pdfLaudoCif, excluirLaudoCif } from '../controllers/laudoGarantiaController.js';
 import {
   estadoImportacao as estadoImpRel, listarPipesPipefy as listarPipesPipefyRel, importarLote as importarLoteRel,
   listarPipes as listarPipesRel, executarRelatorio as executarRel, listarRelatorios as listarRel, verRelatorio as verRel,
@@ -408,6 +408,7 @@ router.post('/logistica-cif/pedidos/:id/orcamento-perda', ...cif, criarOrcamento
 router.get('/logistica-cif/pedidos/:id/laudo',   ...cif, verLaudoCif);   // laudo técnico (Em Manutenção): prévia + versões
 router.post('/logistica-cif/pedidos/:id/laudo',  ...cif, gerarLaudoCif);
 router.get('/logistica-cif/laudos/:laudoId/pdf', ...cif, pdfLaudoCif);
+router.delete('/logistica-cif/laudos/:laudoId', ...cif, excluirLaudoCif);
 router.get('/logistica-cif/pedidos/:id/tratativa', ...cif, verTratativaCif);
 router.get('/logistica-cif/pedidos/:id/tratativa/anexo', ...cif, anexoTratativaCif);
 router.post('/logistica-cif/pedidos/:id/fotos',   ...cif, enviarFotoLojinha);

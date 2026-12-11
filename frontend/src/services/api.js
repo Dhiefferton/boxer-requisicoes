@@ -173,6 +173,7 @@ export const cifService = {
   laudo:       (id)           => api.get(`/logistica-cif/pedidos/${id}/laudo`, { timeout: 30000 }),        // laudo técnico (Em Manutenção)
   gerarLaudo:  (id, contato)  => api.post(`/logistica-cif/pedidos/${id}/laudo`, contato || {}, { timeout: 60000 }),
   laudoPdf:    (laudoId)      => api.get(`/logistica-cif/laudos/${laudoId}/pdf`, { responseType: 'blob', timeout: 60000 }),
+  excluirLaudo: (laudoId)     => api.delete(`/logistica-cif/laudos/${laudoId}`),
   editarCampos: (id, campos)  => api.post(`/logistica-cif/pedidos/${id}/campos`, { campos }),
   renomear:     (id, nome)    => api.post(`/logistica-cif/pedidos/${id}/nome`, { nome }),
   quadroConfig:       ()      => api.get('/logistica-cif/quadro-config', { timeout: 30000 }),

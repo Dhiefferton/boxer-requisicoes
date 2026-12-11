@@ -1,7 +1,7 @@
 // Laudo técnico da Garantia (fase "Em Manutenção"): prévia com os dados do card, gerar o PDF
 // (modelo oficial), baixar e imprimir direto. Cada geração fica guardada como uma versão.
 import { useEffect, useState } from 'react';
-import { FileText, Download, Printer, Check, AlertTriangle, RefreshCw } from 'lucide-react';
+import { FileText, Download, Printer, Check, AlertTriangle, RefreshCw, Trash2 } from 'lucide-react';
 import { cifService } from '../../services/api';
 import { Spinner } from '../ui';
 
@@ -31,7 +31,7 @@ export async function imprimirLaudo(id) {
   setTimeout(() => { f.remove(); URL.revokeObjectURL(url); }, 10 * 60000);
 }
 
-export default function LaudoTecnico({ p, antesDeGerar }) {
+export default function LaudoTecnico({ p, antesDeGerar, somenteVer = false, podeExcluir = true, onMudou }) {
   const [info, setInfo] = useState(null);
   const [carregando, setCarregando] = useState(true);
   const [gerando, setGerando] = useState(false);
@@ -56,12 +56,19 @@ export default function LaudoTecnico({ p, antesDeGerar }) {
     setGerando(true); setErro('');
     try {
       const { data } = await cifService.gerarLaudo(p.id, contato);
-      await carregar();
+      await carregar(); onMudou?.();
       return data.laudo;
     } catch (e) { setErro(e.response?.data?.erro || 'Erro ao gerar o laudo.'); return null; }
     finally { setGerando(false); }
   }
-  const nomeArq = (v) => `Laudo tecnico ${p.id} v${v.versao}.pdf`;
+  const nomeArq = (v) => `Laudo tecnico ${String(info?.dados?.servico || p.id).replace(/[^\w.-]/g, '')} v${v.versao}.pdf`;
+  async function excluir(v) {
+    if (!confirm(`Excluir a versão ${v.versao} do laudo técnico? O PDF desta versão é apagado e não volta.`)) return;
+    setOcupado(`excluir-${v.id}`); setErro('');
+    try { await cifService.excluirLaudo(v.id); await carregar(); onMudou?.(); }
+    catch (e) { setErro(e.response?.data?.erro || 'Erro ao excluir o laudo.'); }
+    finally { setOcupado(null); }
+  }
   async function acao(tipo, v) {
     setOcupado(`${tipo}-${v.id}`); setErro('');
     try { tipo === 'baixar' ? await baixarLaudo(v.id, nomeArq(v)) : await imprimirLaudo(v.id); }
@@ -92,7 +99,9 @@ export default function LaudoTecnico({ p, antesDeGerar }) {
         <p className="text-sm font-bold text-[var(--c-texto)] flex-1">Laudo técnico</p>
         <button onClick={carregar} disabled={carregando} title="Atualizar" className="p-1 text-[var(--c-suave)] hover:text-[var(--c-texto)]"><RefreshCw size={13} /></button>
       </div>
+      {somenteVer && info && !info.versoes?.length && <p className="text-[11px] text-[var(--c-suave)]">Nenhum laudo gerado.</p>}
       {carregando && !info ? <p className="flex items-center gap-2 text-[11px] text-[var(--c-suave)]"><Spinner size={12} /> Montando o laudo…</p> : info && <>
+        {!somenteVer && <>
         {ultimo && info.em_dia
           ? <p className="flex items-center gap-1.5 text-[11px] font-semibold text-green-600"><Check size={13} /> Laudo em dia (versão {ultimo.versao}) — o card já pode sair de Em Manutenção.</p>
           : ultimo
@@ -128,6 +137,7 @@ export default function LaudoTecnico({ p, antesDeGerar }) {
             className={`${btn} border-[var(--c-borda)] text-[var(--c-texto)] hover:bg-[var(--c-borda)]/40`}><Printer size={12} /> Imprimir</button>
         </div>
         <p className="text-[10px] text-[var(--c-suave)]">Baixar/Imprimir usam o laudo em dia; se os dados mudaram, geram uma versão nova antes.</p>
+        </>}
         {info.versoes?.length > 0 && (
           <div className="pt-2 border-t border-[var(--c-borda)] space-y-1">
             <p className="text-[10px] uppercase tracking-wide text-[var(--c-suave)]">Versões</p>
@@ -139,6 +149,8 @@ export default function LaudoTecnico({ p, antesDeGerar }) {
                   {ocupado === `baixar-${v.id}` ? <Spinner size={11} /> : <Download size={12} />}</button>
                 <button onClick={() => acao('imprimir', v)} disabled={!!ocupado} title="Imprimir" className="p-1 text-[var(--c-suave)] hover:text-[var(--c-texto)]">
                   {ocupado === `imprimir-${v.id}` ? <Spinner size={11} /> : <Printer size={12} />}</button>
+                {podeExcluir && <button onClick={() => excluir(v)} disabled={!!ocupado} title="Excluir esta versão" className="p-1 text-[var(--c-suave)] hover:text-red-500">
+                  {ocupado === `excluir-${v.id}` ? <Spinner size={11} /> : <Trash2 size={12} />}</button>}
               </div>
             ))}
           </div>

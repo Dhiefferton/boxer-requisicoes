@@ -9,7 +9,7 @@
 // ============================================================
 import { useEffect, useState } from 'react';
 import NomeCardEditavel from '../../components/operador/NomeCardEditavel.jsx';
-import { Search, Check, X, Settings, Activity, History, ArrowRight, ArrowLeft, ExternalLink, DownloadCloud, RefreshCw, FileText, Trash2, Printer } from 'lucide-react';
+import { Search, Check, X, Settings, Activity, History, ArrowRight, ArrowLeft, ExternalLink, DownloadCloud, RefreshCw, FileText, Trash2, Printer, Download } from 'lucide-react';
 import { cifService, tratativaService } from '../../services/api';
 import { imprimirEtiquetaEntrada, dadosEtiqueta, textoCampo, campoPorRotulo, linkDoCard, abrirJanelaEtiqueta } from '../../utils/etiquetaEntrada';
 import { Spinner } from '../../components/ui';
@@ -20,7 +20,7 @@ import PainelMovimentacao from '../../components/operador/PainelMovimentacao';
 import { FotosProvider, FaixaFotosCard, FotosCampo } from '../../components/operador/FotosOrcamento';
 import { useFasesPassadas, CaixaFase } from '../../components/operador/FaseAnterior';
 import TratativaSAC from '../../components/operador/TratativaSAC';
-import LaudoTecnico from '../../components/operador/LaudoTecnico';
+import LaudoTecnico, { baixarLaudo, imprimirLaudo } from '../../components/operador/LaudoTecnico';
 import { Editor, Valor, SO_LEITURA, valorLista, obrigatorioAgora, visivelAgora, EtiquetasDoCard, lerRegistro, regraBloqueiaMover } from '../../components/operador/CamposCardOrcamento';
 import { combinaBusca, montarColunas as colunasLojinha, Pilula, Coluna, InfoLiberacao, DadosPedido } from './LojinhaBoxer';
 import { NomeTela } from '../../utils/nomesTelas';
@@ -269,6 +269,23 @@ function tecnicoDoCard(p, campos, valores) {
   return v || valorPipefy(p, 't_cnico');
 }
 
+// Laudo técnico no card fechado: baixar ou imprimir a última versão sem abrir o card
+function ChipLaudo({ p }) {
+  const [ocupado, setOcupado] = useState(false);
+  if (!p.laudo) return null;
+  const nome = `Laudo tecnico ${p.id} v${p.laudo.versao}.pdf`;
+  const fazer = async (e, fn) => { e.stopPropagation(); if (ocupado) return; setOcupado(true); try { await fn(); } catch { alert('Não foi possível abrir o PDF do laudo.'); } finally { setOcupado(false); } };
+  return (
+    <div onClick={e => e.stopPropagation()} className="flex items-center gap-1.5 rounded-lg border border-green-500/30 bg-green-500/10 px-2 py-1 text-[11px] font-semibold text-green-600">
+      <FileText size={12} /> <span className="flex-1">Laudo técnico v{p.laudo.versao}</span>
+      {ocupado ? <Spinner size={11} /> : <>
+        <button onClick={e => fazer(e, () => baixarLaudo(p.laudo.id, nome))} title="Baixar PDF" className="p-0.5 hover:text-green-800"><Download size={12} /></button>
+        <button onClick={e => fazer(e, () => imprimirLaudo(p.laudo.id))} title="Imprimir" className="p-0.5 hover:text-green-800"><Printer size={12} /></button>
+      </>}
+    </div>
+  );
+}
+
 // Card do quadro
 function CardCif({ p, campos, movendo, onAbrir, onArrastar, onFimArraste }) {
   const parar = (e) => e.stopPropagation();
@@ -295,6 +312,7 @@ function CardCif({ p, campos, movendo, onAbrir, onArrastar, onFimArraste }) {
         </div>
         <span className="inline-block mr-1 text-[10px] font-semibold text-[var(--c-destaque)] bg-[var(--c-destaque)]/10 rounded px-1.5 py-0.5">Pipefy #{p.pipefy_garantia_id}</span>
         <EtiquetasDoCard campos={campos} valorDe={(id) => valores[pref(id)]} />
+        <ChipLaudo p={p} />
         <div onClick={parar}><FaixaFotosCard pedido={p} onVerTodas={onAbrir} /></div>
         <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
           <InfoCard rotulo="NS de entrada" valor={valorPipefy(p, 'ns_entrada_1', 'ns_entrada') || (p.tratativa_card_id ? `#${p.tratativa_card_id}` : '')} />
@@ -318,6 +336,7 @@ function CardCif({ p, campos, movendo, onAbrir, onArrastar, onFimArraste }) {
       </div>
       {p.zen_ordem_separacao_id && <div onClick={parar}><InfoLiberacao p={p} itens={Array.isArray(p.itens) ? p.itens : []} baseNF={`/logistica-cif/pedidos/${p.id}`} /></div>}
       <EtiquetasDoCard campos={campos} valorDe={(id) => valores[pref(id)]} />
+      <ChipLaudo p={p} />
       <div onClick={parar}><FaixaFotosCard pedido={p} onVerTodas={onAbrir} /></div>
       <DadosPedido p={p} />
     </div>
@@ -326,6 +345,8 @@ function CardCif({ p, campos, movendo, onAbrir, onArrastar, onFimArraste }) {
 
 // Card aberto: dados, fases da Lojinha e do CIF | fase atual | mover
 function CardAbertoCif({ p, cfg, cfgLoj, colunas, colLoj, botoes = {}, carregar, onFechar, onHistorico, onConfigurarMover = null }) {
+  const { usuario: usuarioAtual } = useAuth();
+  const isAdmin = usuarioAtual?.perfil === 'admin';
   const [editandoFase, setEditandoFase] = useState(() => new Set());
   const [abertas, setAbertas] = useState(() => new Set());
   const [rascunho, setRascunho] = useState({});
@@ -589,7 +610,8 @@ function CardAbertoCif({ p, cfg, cfgLoj, colunas, colLoj, botoes = {}, carregar,
               ? <dl className="flex flex-col gap-4">{camposAtuais.map(c => blocoCampo(c, true))}</dl>
               : <p className="text-xs text-[var(--c-suave)] py-4">Esta coluna não tem campos para preencher.{botoes.configurar ? ' Crie em Configurar (engrenagem da coluna).' : ''}</p>}
             {ehEntrada(atual) && botaoEtiqueta}
-            {ehManutencao(atual) && <LaudoTecnico p={p} antesDeGerar={async () => !sujo || await salvar()} />}
+            {ehManutencao(atual) && <LaudoTecnico p={p} antesDeGerar={async () => !sujo || await salvar()} onMudou={carregar} />}
+            {!ehManutencao(atual) && p.laudo && <LaudoTecnico p={p} somenteVer podeExcluir={isAdmin} onMudou={carregar} />}
             <StatusAutoSalvar salvando={auto.salvando} pendente={sujo} salvoEm={auto.salvoEm} erro={auto.erroSalvar} onSalvar={auto.salvarAgora} onDescartar={auto.descartar} />
           </div>
 

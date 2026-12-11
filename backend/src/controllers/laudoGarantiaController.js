@@ -186,14 +186,19 @@ async function montarDados(p, { comContato = true } = {}) {
     const z = await doZen(p, documento);
     email ||= z.email || ''; telefone ||= z.telefone || ''; documento ||= z.documento || '';
   }
+  // Nº de serviço = NS de entrada (Pipefy ou campo "NS de Entrada" da Garantia); sem NS, o número do card
+  const nsPf = legivel(doPipefy.find(f => /^ns\b/.test(norm(f?.nome)) && legivel(f?.valor))?.valor);
+  const cNs = cfg.campos.find(c => /^ns\b/.test(norm(c.rotulo)) && legivel(v[idCampoCif(c)]));
+  const ns = nsPf || (cNs ? legivel(v[idCampoCif(cNs)]) : '');
   const dados = {
-    servico: String(p.id), cliente: p.cliente_nome || '', documento: fmtDoc(documento), email, telefone,
+    servico: ns || String(p.id), cliente: p.cliente_nome || '', documento: fmtDoc(documento), email, telefone,
     modelo, serie, estado, acessorios: semAcess ? '' : acessorios, acompanha: !semAcess,
     causa, causa_id: reg?.id || null, defeito, causas, defeito_manual: !!defeitoManual, causas_manual: !!causasManual,
   };
   const chave = { servico: dados.servico, cliente: dados.cliente, modelo, serie, estado, acessorios: dados.acessorios, causa, defeito, causas };
   const hash = crypto.createHash('sha256').update(JSON.stringify(chave)).digest('hex');
   const faltando = [];
+  if (!ns) faltando.push('NS de entrada (Nº de serviço do laudo)');
   if (!serie) faltando.push('Número de Série do Equipamento');
   if (!estado) faltando.push(ROTULO_ESTADO);
   if (!causa) faltando.push('Causa identificada');
@@ -395,13 +400,31 @@ export async function gerarLaudoCif(req, res, next) {
 export async function pdfLaudoCif(req, res, next) {
   try {
     await garantirLaudo();
-    const l = (await query(`SELECT l.id, l.versao, l.pdf, l.pedido_id, p.cliente_nome FROM cif_laudos l JOIN lojinha_boxer_pedidos p ON p.id = l.pedido_id WHERE l.id = $1`,
+    const l = (await query(`SELECT l.id, l.versao, l.pdf, l.pedido_id, l.dados, p.cliente_nome FROM cif_laudos l JOIN lojinha_boxer_pedidos p ON p.id = l.pedido_id WHERE l.id = $1`,
       [parseInt(req.params.laudoId) || 0])).rows[0];
     if (!l) return res.status(404).json({ erro: 'Laudo não encontrado.' });
-    const nome = `Laudo tecnico ${l.pedido_id} v${l.versao}.pdf`;
+    const nome = `Laudo tecnico ${String(l.dados?.servico || l.pedido_id).replace(/[^\w.-]/g, '')} v${l.versao}.pdf`;
     res.set('Content-Type', 'application/pdf');
     res.set('Content-Disposition', `${req.query.baixar === '1' ? 'attachment' : 'inline'}; filename="${nome}"`);
     res.set('Cache-Control', 'private, max-age=300');
     res.send(l.pdf);
+  } catch (err) { next(err); }
+}
+
+// DELETE /logistica-cif/laudos/:laudoId — apaga uma versão do laudo (fora de "Em Manutenção", só admin)
+export async function excluirLaudoCif(req, res, next) {
+  try {
+    await garantirLaudo();
+    const l = (await query(`SELECT l.id, l.versao, l.pedido_id FROM cif_laudos l WHERE l.id = $1`, [parseInt(req.params.laudoId) || 0])).rows[0];
+    if (!l) return res.status(404).json({ erro: 'Laudo não encontrado.' });
+    const p = await cardGarantia(l.pedido_id);
+    if (!p) return res.status(404).json({ erro: 'Card não encontrado na Garantia.' });
+    const cfg = await lerConfigCif();
+    if (p.cif_status !== colunaManutencao(cfg) && req.usuario?.perfil !== 'admin') {
+      return res.status(403).json({ erro: 'Depois que o card sai de Em Manutenção, só o admin exclui o laudo.' });
+    }
+    await query(`DELETE FROM cif_laudos WHERE id = $1`, [l.id]);
+    await registrarMovLoj(p, 'cif_laudo_excluido', { usuario: req.usuario, descricao: `Laudo técnico excluído (versão ${l.versao})`, detalhes: { laudo_id: l.id } }).catch(() => {});
+    res.json({ ok: true });
   } catch (err) { next(err); }
 }

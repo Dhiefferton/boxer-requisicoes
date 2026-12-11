@@ -71,8 +71,11 @@ export async function listarPedidosCif(req, res, next) {
     await avisarProntoRetirada('logistica_cif'); // Próprio nominal em "Período de entrega": e-mail de pronto para retirada
     const cfg = await cfgCif.ler();
     const arquivadas = cfg.colunas.filter(c => c.arquivada).map(c => c.chave);
+    const { garantirLaudo } = await import('./laudoGarantiaController.js');
+    await garantirLaudo();
     const r = await query(
-      `SELECT t.*, (SELECT COALESCE(json_agg(json_build_object('id', f.id, 'campo', f.campo_id, 'mime', f.mime, 'nome', f.nome, 'blob_url', f.blob_url, 'tamanho', f.tamanho) ORDER BY f.id), '[]'::json)
+      `SELECT t.*, (SELECT json_build_object('id', l.id, 'versao', l.versao, 'criado_em', l.criado_em) FROM cif_laudos l WHERE l.pedido_id = t.id ORDER BY l.versao DESC LIMIT 1) AS laudo,
+              (SELECT COALESCE(json_agg(json_build_object('id', f.id, 'campo', f.campo_id, 'mime', f.mime, 'nome', f.nome, 'blob_url', f.blob_url, 'tamanho', f.tamanho) ORDER BY f.id), '[]'::json)
                       FROM loj_fotos f WHERE f.pedido_id = t.id) AS fotos_locais
          FROM ((SELECT * FROM lojinha_boxer_pedidos WHERE cif_status IS NOT NULL AND cif_status <> '_excluido' AND NOT (cif_status = ANY($1::text[])))
                UNION ALL
@@ -109,7 +112,10 @@ export async function moverPedidoCif(req, res, next) {
   // Admin voltando o card para uma coluna anterior: não exige os campos obrigatórios da coluna atual
     const ordemCol = (k) => cfg.colunas.findIndex(c => c.chave === k);
     const voltandoAdmin = req.usuario?.perfil === 'admin' && ordemCol(status) >= 0 && ordemCol(status) < ordemCol(atual);
-    const faltando = voltandoAdmin ? [] : cfg.campos.filter(c => c.coluna === atual && exigidoAgora(c, cfg.campos, valores, cfgCif.idCampoConfig) && c.tipo !== 'anexo'
+    // Perda de garantia: a máquina não é consertada — peças, quantidades e romaneio de saída não são exigidos
+    const perda = ehPerdaGarantia(cfg, valores);
+    const naoExigeNaPerda = (c) => perda && /^(peca|quantidade|campo adicional|romaneio|novo n)/.test(normTxt(c.rotulo));
+    const faltando = voltandoAdmin ? [] : cfg.campos.filter(c => c.coluna === atual && !naoExigeNaPerda(c) && exigidoAgora(c, cfg.campos, valores, cfgCif.idCampoConfig) && c.tipo !== 'anexo'
       && !String(valores[cfgCif.idCampoConfig(c)] ?? '').replace(/[\[\]"]/g, '').trim());
     if (faltando.length) return res.status(400).json({ erro: `Preencha antes de sair de "${col.get(atual)?.nome || atual}": ${faltando.map(c => c.rotulo).join(', ')}.` });
     // Em Manutenção: só sai com o laudo técnico gerado depois da última mudança dos dados dele
