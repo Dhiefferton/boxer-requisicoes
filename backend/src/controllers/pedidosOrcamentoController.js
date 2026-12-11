@@ -418,7 +418,7 @@ function atualizarDocumentosOrcamento() {
   if (docsRodando || Date.now() - docsUltima < 20000) return docsRodando || Promise.resolve();
   docsUltima = Date.now();
   docsRodando = (async () => {
-    const r = await query(`SELECT id, zen_pedido_id, zen_ordem_separacao_id, zen_venda_numero FROM pedidos_orcamento
+    const r = await query(`SELECT id, zen_pedido_id, zen_ordem_separacao_id, zen_venda_numero, aprovacao, status, cliente_nome FROM pedidos_orcamento
        WHERE zen_pedido_id IS NOT NULL AND status != 'cancelado' AND created_at > NOW() - INTERVAL '90 days'
          AND (((zen_venda_numero IS NULL OR zen_nf_numero IS NULL) AND (zen_docs_em IS NULL OR zen_docs_em < NOW() - INTERVAL '10 minutes'))
            -- NF já lida: confere de novo a cada 30 min nos últimos 30 dias (nota cancelada e refeita muda o número)
@@ -429,6 +429,19 @@ function atualizarDocumentosOrcamento() {
         const d = await documentosZen(p);
         await query(`UPDATE pedidos_orcamento SET zen_venda_numero = COALESCE($2, zen_venda_numero), zen_nf_numero = $3,
             zen_nota_id = COALESCE($4, zen_nota_id), zen_nf_status = $5, zen_docs_em = NOW() WHERE id = $1`, [p.id, d.vendaNumero, d.nfNumero, d.nfId, d.nfStatus]);
+        // Orçamento recusado com a NF CANCELADA no Zen (12/12/2026): o card vira pedido cancelado.
+        // Só com "Aprovação" recusada: nota cancelada para ser refeita (orçamento aprovado) não mexe no card.
+        if (/CANCEL/i.test(String(d.nfStatus || '')) && ehRecusado(p.aprovacao)) {
+          const c = await query(`UPDATE pedidos_orcamento SET status = 'cancelado', cancelado_status = status, atualizado_em = NOW()
+                                  WHERE id = $1 AND status != 'cancelado' RETURNING id`, [p.id]);
+          if (c.rows[0]) {
+            await registrarMovimento(p.id, 'cancelado', {
+              de: p.status, para: 'cancelado', usuario: null, origem: 'sistema',
+              descricao: `Pedido cancelado — orçamento recusado e a nota fiscal${d.nfNumero ? ` ${d.nfNumero}` : ''} (#${d.nfId}) foi cancelada no Zen`,
+              detalhes: { zen_pedido_id: p.zen_pedido_id, zen_nota_id: d.nfId, nf_status: d.nfStatus, automatico: true },
+            }).catch(() => {});
+          }
+        }
       } catch (e) {
         await query(`UPDATE pedidos_orcamento SET zen_docs_em = NOW() WHERE id = $1`, [p.id]).catch(() => {});
         console.error(`[Orçamento] documentos Zen card ${p.id}:`, e.message);
