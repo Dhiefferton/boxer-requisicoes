@@ -562,6 +562,15 @@ router.get('/cron', async (req, res) => {
   if (segredoEsperado && recebido !== `Bearer ${segredoEsperado}`) {
     return res.status(401).json({ erro: 'Não autorizado' });
   }
+  // Uma rodada por vez (11/12/2026): o Supabase chama a cada 5 min; se a anterior ainda estiver rodando
+  // (Zen lento), esta responde 429 na hora em vez de abrir mais conexões com o banco.
+  let trava = false;
+  try {
+    await query(`CREATE TABLE IF NOT EXISTS cron_trava (chave VARCHAR(40) PRIMARY KEY, desde TIMESTAMPTZ)`);
+    await query(`INSERT INTO cron_trava (chave, desde) VALUES ('erp', NULL) ON CONFLICT (chave) DO NOTHING`);
+    trava = !!(await query(`UPDATE cron_trava SET desde = NOW() WHERE chave = 'erp' AND (desde IS NULL OR desde < NOW() - INTERVAL '4 minutes') RETURNING chave`)).rows[0];
+  } catch (e) { return res.status(503).json({ sucesso: false, erro: `Banco ocupado: ${e.message}` }); }
+  if (!trava) return res.status(429).json({ sucesso: false, erro: 'A rodada anterior ainda está em andamento.' });
   try {
     const resultado = await forcerSync(req.app.locals.db);
     // Marketplace: copia as saídas do Zen e, na sexta, fecha o relatório de reposição
@@ -587,6 +596,8 @@ router.get('/cron', async (req, res) => {
   } catch (err) {
     console.error('[Cron ERP] Erro:', err.message);
     res.status(500).json({ sucesso: false, erro: err.message });
+  } finally {
+    await query(`UPDATE cron_trava SET desde = NULL WHERE chave = 'erp'`).catch(() => {});
   }
 });
 

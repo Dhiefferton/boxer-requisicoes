@@ -134,8 +134,8 @@ export default function PedidosOrcamento() {
   useEffect(() => {
     carregar();
     sincronizarPipefy();
-    const timer = setInterval(() => { if (document.visibilityState === 'visible') sincronizarPipefy(); }, 30000);
-    const aoVoltar = () => { if (document.visibilityState === 'visible' && Date.now() - ultimaSyncRef.current > 15000) sincronizarPipefy(); };
+    const timer = setInterval(() => { if (document.visibilityState === 'visible') sincronizarPipefy(); }, 120000); // 2 min (11/12/2026: menos chamadas ao banco por aba aberta)
+    const aoVoltar = () => { if (document.visibilityState === 'visible' && Date.now() - ultimaSyncRef.current > 60000) sincronizarPipefy(); };
     document.addEventListener('visibilitychange', aoVoltar);
     return () => { clearInterval(timer); document.removeEventListener('visibilitychange', aoVoltar); };
   }, []);

@@ -894,7 +894,7 @@ export async function verFotoLojinha(req, res, next) {
     if (!f) return res.status(404).json({ erro: 'Foto não encontrada.' });
     res.set('Content-Type', f.mime || 'image/jpeg');
     if (f.nome) res.set('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent(f.nome)}`);
-    res.set('Cache-Control', 'private, max-age=86400');
+    res.set('Cache-Control', 'private, max-age=2592000, immutable'); // foto não muda: o navegador não pede de novo
     res.send(req.query.tam === 'mini' && f.miniatura ? f.miniatura : f.imagem);
   } catch (err) { next(err); }
 }

@@ -17,7 +17,7 @@ const pool = new Pool(
           : false,
         // Vercel (serverless): várias instâncias abertas ao mesmo tempo, cada uma com o seu pool.
         // Poucas conexões por instância e devolvidas rápido, para não estourar o limite do banco (200).
-        max: 3,
+        max: Number(process.env.DB_POOL_MAX) || 3,
         idleTimeoutMillis: 3000,
         connectionTimeoutMillis: 8000,
         allowExitOnIdle: true,
@@ -33,6 +33,12 @@ const pool = new Pool(
         connectionTimeoutMillis: 2000,
       }
 );
+
+// Vercel (Fluid compute): fecha as conexões ociosas antes de a instância ser suspensa, para não
+// ficarem presas no pooler do Supabase (11/12/2026 - incidente de limite de 15 conexões).
+if (process.env.VERCEL) {
+  import('@vercel/functions').then(({ attachDatabasePool }) => attachDatabasePool?.(pool)).catch(() => {});
+}
 
 pool.on('connect', () => {
   if (process.env.NODE_ENV !== 'production') console.log('✅ Conectado ao PostgreSQL');
