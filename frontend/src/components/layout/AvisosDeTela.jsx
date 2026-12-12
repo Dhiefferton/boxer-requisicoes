@@ -8,7 +8,7 @@
 import { useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { Sparkles, X, CheckCircle2 } from 'lucide-react';
-import { useNotificacoes, marcarLidas } from '../../utils/notificacoes';
+import { useNotificacoes, marcarLidas, rotaDaTelaModulo } from '../../utils/notificacoes';
 import { telaDaRota } from '../../utils/telas';
 
 export default function AvisosDeTela() {
@@ -17,8 +17,10 @@ export default function AvisosDeTela() {
   const { notificacoes } = useNotificacoes();
   const [naoMostrar, setNaoMostrar] = useState(true);
   const [fechadas, setFechadas] = useState(() => new Set());
-  if (!tela) return null;
-  const daTela = notificacoes.filter(n => n.novidade && n.tela === tela && !n.lida && !fechadas.has(n.id));
+  // Tela aberta: chave do sistema ou, no WMS/Frotas, a rota da tela do módulo
+  const ehDaTela = (n) => n.tela === tela || (() => { const r = rotaDaTelaModulo(n.tela); return !!r && (pathname === r || (r !== '/wms' && r !== '/frotas' && pathname.startsWith(`${r}/`))); })();
+  const daTela = notificacoes.filter(n => n.novidade && n.tela && ehDaTela(n) && !n.lida && !fechadas.has(n.id));
+  if (!daTela.length) return null;
   const boasVindas = daTela.find(n => n.tipo === 'tela_nova');
   const mudancas = daTela.filter(n => n.tipo !== 'tela_nova');
   const fechar = (n, lida = true) => { setFechadas(s => new Set(s).add(n.id)); if (lida) marcarLidas([n.id]); };

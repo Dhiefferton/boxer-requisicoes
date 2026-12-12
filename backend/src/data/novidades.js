@@ -5,8 +5,10 @@
 // Tela nova: tipo 'tela_nova' → faixa "Novo" no menu + cartão no Início por 7 dias (contados a
 // partir de quando a novidade chegou ao banco, ou seja, do deploy) e mensagem de boas-vindas
 // na primeira vez que a pessoa abre a tela.
-// Campos: chave (única, nunca mudar), tipo ('novidade' | 'tela_nova'), tela (chave de utils/telas.js;
-// só quem vê a tela recebe), titulo, texto (o que mudou), como_usar, link, itens (boas-vindas).
+// Campos: chave (única, nunca mudar), tipo ('novidade' | 'tela_nova'), titulo, texto (o que mudou), como_usar,
+// link, itens (boas-vindas) e tela: quem NÃO tem acesso à tela não recebe a novidade (11/12/2026). Use a chave
+// de utils/telas.js (orcamentos, logistica_cif, quadro_3…) ou a tela do módulo (wms_pedidos, frotas_cubagem…:
+// no WMS vale a permissão do próprio WMS). tela: null = mudança geral, vai para todos (usar só nesse caso).
 // ============================================================
 export const NOVIDADES = [
   {
@@ -30,6 +32,15 @@ export const NOVIDADES = [
     titulo: 'Novidades e avisos no sino',
     texto: 'O sino no topo (e no menu do celular) mostra o que mudou no sistema e os avisos da Agenda Boxer: tarefa recebida, redirecionada, comentada e convites para reunião.',
     como_usar: 'Clique no sino para ver. O número vermelho mostra quantas você ainda não leu; clique na novidade para abrir a tela.',
+    link: null,
+  },
+  {
+    chave: '2026-12-11-novidades-por-tela',
+    tipo: 'novidade',
+    tela: null,
+    titulo: 'Novidades só das telas que você usa',
+    texto: 'O sino mostra a novidade de uma tela só para quem tem acesso a ela. No Armazém (WMS) vale a permissão de cada tela do próprio WMS.',
+    como_usar: 'Nada muda para você: as novidades que aparecem no sino já são das telas liberadas no seu cadastro.',
     link: null,
   },
 ];
