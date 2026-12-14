@@ -1,4 +1,5 @@
 // API do WMS (boxer-wms-api). No Boxer Operações: variável VITE_WMS_API_URL na Vercel.
+import { cabecalhoAmbiente } from '../../lib/ambiente';
 const BASE_URL = (import.meta.env.VITE_WMS_API_URL || 'https://boxer-wms-api.vercel.app').replace(/\/+$/, '');
 
 // Token da sessao (JWT) - guardado aqui em memoria, e espelhado no
@@ -16,7 +17,7 @@ export function limparToken() {
 }
 
 async function requisitar(caminho, opcoes = {}) {
-    const headers = { 'Content-Type': 'application/json', ...(opcoes.headers || {}) };
+    const headers = { 'Content-Type': 'application/json', ...cabecalhoAmbiente(), ...(opcoes.headers || {}) };
     if (token) {
         headers.Authorization = `Bearer ${token}`;
     }
@@ -50,7 +51,7 @@ export const api = {
     // Imagem protegida por login (foto da conferência / catálogo): devolve um
     // objectURL, ou null quando não existe foto.
     imagem: async (caminho) => {
-        const headers = token ? { Authorization: `Bearer ${token}` } : {};
+        const headers = { ...cabecalhoAmbiente(), ...(token ? { Authorization: `Bearer ${token}` } : {}) };
         const r = await fetch(`${BASE_URL}${caminho}`, { headers });
         if (!r.ok) return null;
         const tipo = r.headers.get('content-type') || '';

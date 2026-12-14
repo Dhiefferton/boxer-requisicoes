@@ -2,6 +2,7 @@
 // services/api.js — Cliente HTTP centralizado
 // ============================================================
 import axios from 'axios';
+import { cabecalhoAmbiente, conferirRespostaAmbiente } from '../lib/ambiente';
 
 export const baseURL = import.meta.env.VITE_API_URL
   ? `${import.meta.env.VITE_API_URL}/api`
@@ -16,11 +17,12 @@ const api = axios.create({
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem('boxer_token');
   if (token) config.headers.Authorization = `Bearer ${token}`;
+  Object.assign(config.headers, cabecalhoAmbiente()); // homologação (Sankhya)
   return config;
 });
 
 api.interceptors.response.use(
-  (response) => response,
+  (response) => { conferirRespostaAmbiente(response.headers?.['x-ambiente']); return response; },
   (error) => {
     if (error.response?.status === 401) {
       localStorage.removeItem('boxer_token');

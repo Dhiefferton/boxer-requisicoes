@@ -1,4 +1,5 @@
 // API do WMS (boxer-wms-api). No Boxer Operações: variável VITE_WMS_API_URL na Vercel.
+import { cabecalhoAmbiente } from '../../lib/ambiente';
 const BASE_URL = (import.meta.env.VITE_WMS_API_URL || 'https://boxer-wms-api.vercel.app').replace(/\/+$/, '');
 
 // Token da sessao (JWT) - guardado aqui em memoria, e espelhado no
@@ -16,7 +17,7 @@ export function limparToken() {
 }
 
 async function requisitar(caminho, opcoes = {}) {
-    const headers = { 'Content-Type': 'application/json', ...(opcoes.headers || {}) };
+    const headers = { 'Content-Type': 'application/json', ...cabecalhoAmbiente(), ...(opcoes.headers || {}) };
     if (token) {
         headers.Authorization = `Bearer ${token}`;
     }
@@ -49,7 +50,7 @@ async function requisitar(caminho, opcoes = {}) {
 
 // Imagem protegida (fotos da conferência, catálogo): busca com o token e devolve um objectURL.
 async function imagem(caminho) {
-    const headers = {};
+    const headers = { ...cabecalhoAmbiente() };
     if (token) headers.Authorization = `Bearer ${token}`;
     const resposta = await fetch(`${BASE_URL}${caminho}`, { headers });
     if (!resposta.ok) throw new Error(`Erro ${resposta.status}`);
@@ -72,7 +73,7 @@ export const api = {
 // download clicando num link <a> invisível - mesmo truque usado em
 // qualquer download de navegador, não precisa de lib nenhuma.
 export async function baixarArquivo(caminho, body) {
-    const headers = { 'Content-Type': 'application/json' };
+    const headers = { 'Content-Type': 'application/json', ...cabecalhoAmbiente() };
     if (token) {
         headers.Authorization = `Bearer ${token}`;
     }

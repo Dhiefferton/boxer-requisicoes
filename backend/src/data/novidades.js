@@ -12,6 +12,15 @@
 // ============================================================
 export const NOVIDADES = [
   {
+    chave: '2026-12-14-homologacao-sankhya',
+    tipo: 'novidade',
+    tela: 'telas',
+    titulo: 'Homologação do Sankhya (banco de teste)',
+    texto: 'O sistema (Operações e Armazém/WMS) ganhou um ambiente de homologação: uma cópia dos dados reais, sem fotos e vídeos, no mesmo banco, para testar a integração com o Sankhya sem mexer na produção. Na homologação o Zen fica bloqueado. Vem desligado.',
+    como_usar: 'Quando o módulo for ligado (HOMOLOGACAO_LIGADA=1 na Vercel), aparece para o administrador o botão "Entrar na homologação (Sankhya)" no topo das telas. Dentro dela, a faixa laranja avisa que é o banco de teste; "Voltar para a produção" sai.',
+    link: null,
+  },
+  {
     chave: '2026-12-11-agenda-boxer',
     tipo: 'tela_nova',
     tela: 'agenda',

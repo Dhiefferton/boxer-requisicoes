@@ -1,6 +1,7 @@
 // ============================================================
 // controllers/authController.js — Login e Autenticação
 // ============================================================
+import { podeHomologacao } from '../middlewares/auth.js';
 import bcrypt from 'bcryptjs';
 import { telasDoUsuario } from '../middlewares/telas.js';
 // Telas liberadas no cadastro (null = padrão do perfil). Falhou ao ler: segue o padrão.
@@ -142,7 +143,7 @@ export async function me(req, res, next) {
     if (!result.rows[0]) {
       return res.status(404).json({ erro: 'Usuário não encontrado.' });
     }
-    res.json({ usuario: { ...result.rows[0], telas: await telasSeguras(result.rows[0].id) } });
+    res.json({ usuario: { ...result.rows[0], telas: await telasSeguras(result.rows[0].id), homologacao: podeHomologacao({ perfil: result.rows[0].perfil }) } });
   } catch (err) {
     next(err);
   }

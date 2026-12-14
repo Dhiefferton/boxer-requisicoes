@@ -12,6 +12,21 @@
 import jwt from 'jsonwebtoken';
 import { query } from '../config/db.js';
 import { aplicarTelas } from './telas.js';
+import { homologacaoConfigurada, comHomologacao } from '../config/tenant.js';
+
+// Homologação (Sankhya): o front manda "x-ambiente: homologacao". Vale só com a homologação ligada
+// (HOMOLOGACAO_LIGADA=1 + DATABASE_URL_HOMOLOG) e para quem pode (por enquanto, admin). Login, telas
+// e permissões continuam vindo da produção; o resto da requisição usa o banco de homologação.
+export const podeHomologacao = (usuario) => homologacaoConfigurada() && usuario?.perfil === 'admin';
+function seguirNoAmbiente(req, res, next) {
+  const pediu = String(req.headers['x-ambiente'] || '').toLowerCase() === 'homologacao';
+  if (pediu && podeHomologacao(req.usuario)) {
+    res.set('x-ambiente', 'homologacao');
+    return comHomologacao(() => next());
+  }
+  if (pediu) res.set('x-ambiente', 'producao'); // pediu mas não pode: segue na produção e o front volta
+  return next();
+}
 
 // Verifica se o usuário está autenticado
 export function autenticar(req, res, next) {
@@ -42,7 +57,7 @@ export function autenticar(req, res, next) {
     return res.status(401).json({ erro: 'Token inválido.' });
   }
   // Telas liberadas no cadastro do colaborador (sem acesso / só ver / ver e mexer)
-  return aplicarTelas(req, res, next);
+  return aplicarTelas(req, res, () => seguirNoAmbiente(req, res, next));
 }
 
 // Restringe uma rota a admin, OU a usuários de um(ns) setor(es) específico(s)

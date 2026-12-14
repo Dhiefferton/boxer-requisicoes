@@ -34,6 +34,7 @@ const ORIGENS = [...new Set([
 app.use(cors({
   origin:      ORIGENS,
   credentials: true,
+  exposedHeaders: ['Content-Disposition', 'x-ambiente'], // x-ambiente: produção ou homologação (Sankhya)
 }));
 app.use(express.json({ limit: '5mb' })); // anexos do card (PDF etc. até 2,5 MB em base64)
 // Integração Boxer WMS (servidor a servidor, chave de API): separação da Lojinha concluída

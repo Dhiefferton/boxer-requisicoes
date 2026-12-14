@@ -7,6 +7,7 @@ import { Package, ShoppingCart, ClipboardList, LogOut, Menu, X, ChevronRight, Mo
 import { useTelas } from '../../utils/nomesTelas';
 import { blobService } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
+import BarraHomologacao from './BarraHomologacao';
 import { useCart } from '../../context/CartContext';
 import CartDrawer from '../cart/CartDrawer';
 import { veTela, nivelTela, telaDaRota } from '../../utils/telas';
@@ -276,6 +277,7 @@ export default function AppLayout({ children }) {
             Atenção: o armazenamento de vídeos está em <b>{alertaBlob.pct}%</b> da cota grátis ({alertaBlob.item}). Ao passar de 100% a Vercel bloqueia os vídeos por 30 dias — clique para ver e liberar espaço.
           </NavLink>
         )}
+        <BarraHomologacao usuario={usuario} />
         <AvisosDeTela />
         {soVer && <p className="mb-3 text-xs rounded-xl px-3 py-2 border border-amber-500/30 bg-amber-500/10 text-amber-400">Você só pode visualizar esta tela. Para alterar algo, peça a liberação ao administrador.</p>}
         {children}
