@@ -186,7 +186,7 @@ export async function configLojinha(req, res) {
 }
 
 // Cria o pedido no Zen e grava o resultado (nunca lança erro)
-async function enviarZen(pedido) {
+async function enviarZen(pedido, usuario = null) {
   try {
     // Pedidos antigos sem o ID da vendedora: acha pelo nome
     if (!pedido.vendedora_id_zen && pedido.vendedora) {
@@ -205,7 +205,7 @@ async function enviarZen(pedido) {
     // Liberação automática: leva até Em Separação
     const final = await enviarPipefy(r.rows[0]);
     await registrarMovLoj(final, 'zen_pedido_criado', {
-      de: pedido.status, para: final.status, origem: 'sistema',
+      de: pedido.status, para: final.status, origem: usuario ? 'usuario' : 'sistema', usuario,
       descricao: `Pedido de venda #${z.zenPedidoId} criado no Zen — ordem de separação #${z.ordemSeparacaoId}`
         + (z.descontoImpostos?.desconto > 0 ? ` — desconto de R$ ${z.descontoImpostos.desconto.toFixed(2).replace('.', ',')} para os impostos por fora (total R$ ${z.descontoImpostos.total.toFixed(2).replace('.', ',')})` : '')
         + (z.avisoDesconto ? ` — ATENÇÃO: não consegui descontar os impostos por fora (${z.avisoDesconto})` : ''),
@@ -270,6 +270,11 @@ export async function reenviarZenLojinha(req, res, next) {
     const p = r.rows[0];
     if (!p) return res.status(404).json({ erro: 'Pedido não encontrado.' });
     if (p.zen_ordem_separacao_id) return res.status(409).json({ erro: 'Este pedido já tem ordem de separação no Zen.' });
+    // 15/12/2026: card em "Pedidos Cancelados" não cria pedido no Zen de novo (caso 11748 Migmaq)
+    const colAtual = (await cfgLojinha.ler()).colunas.find(c => c.chave === p.status);
+    if (/cancel/i.test(colAtual?.nome || '')) {
+      return res.status(409).json({ erro: `O card está em "${colAtual.nome}": não dá para criar o pedido no Zen. Se o pedido voltou a valer, mova o card para Entrada antes.` });
+    }
     // ID da transação digitado à mão (quando o da Loja Integrada não é válido)
     if (req.body?.transacao !== undefined) {
       const t = String(req.body.transacao || '').replace(/\s+/g, '');
@@ -281,7 +286,7 @@ export async function reenviarZenLojinha(req, res, next) {
     }
     // Lojinha Faturada: o pedido já existe no Zen — só liga a ordem de separação
     if (p.origem === 'zen' && p.zen_pedido_id) return res.json({ pedido: await ligarVendaZen(p, req.usuario) });
-    res.json({ pedido: await enviarZen(p) });
+    res.json({ pedido: await enviarZen(p, req.usuario) });
   } catch (err) { next(err); }
 }
 

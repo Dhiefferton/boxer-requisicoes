@@ -12,6 +12,15 @@
 // ============================================================
 export const NOVIDADES = [
   {
+    chave: '2026-12-15-lojinha-cancelado-sem-zen',
+    tipo: 'novidade',
+    tela: 'lojinha',
+    titulo: 'Pedido cancelado não volta para o Zen',
+    texto: 'Card na coluna Pedidos Cancelados não cria mais o pedido de venda no Zen de novo. O histórico do card passa a mostrar quem pediu a criação do pedido no Zen.',
+    como_usar: 'Se um pedido cancelado voltar a valer, mova o card para Entrada e depois crie o pedido no Zen normalmente.',
+    link: '/lojinha',
+  },
+  {
     chave: '2026-12-15-orcamentos-filtro-aprovacao',
     tipo: 'novidade',
     tela: 'orcamentos',
