@@ -502,9 +502,21 @@ export async function moverPedidoLojinha(req, res, next) {
     const status = String(req.body?.status || '');
     const cfg = await cfgLojinha.ler();
     const col = new Map(cfg.colunas.map(c => [c.chave, c]));
-    if (!col.has(status) || status === 'entrada') return res.status(400).json({ erro: 'Coluna inválida.' });
+    if (!col.has(status)) return res.status(400).json({ erro: 'Coluna inválida.' });
     const p = (await query(`SELECT * FROM lojinha_boxer_pedidos WHERE id = $1`, [parseInt(req.params.id)])).rows[0];
     if (!p) return res.status(404).json({ erro: 'Pedido não encontrado.' });
+    // 15/12/2026: card em "Pedidos Cancelados" sem pedido no Zen pode voltar para a Entrada
+    // (pedido voltou a valer) — de lá ele cria o pedido no Zen de novo pelo botão do card.
+    if (status === 'entrada') {
+      const colAgora = col.get(p.status);
+      if (!/cancel/i.test(colAgora?.nome || '') || p.zen_pedido_id || p.zen_ordem_separacao_id) {
+        return res.status(400).json({ erro: 'Só card em Pedidos Cancelados e sem pedido no Zen volta para a Entrada.' });
+      }
+      const r = await query(`UPDATE lojinha_boxer_pedidos SET status = 'entrada', finalizado_em = NULL WHERE id = $1 RETURNING *`, [p.id]);
+      await registrarMovLoj(r.rows[0], 'movido', { de: p.status, para: 'entrada', usuario: req.usuario,
+        descricao: `Voltou de ${colAgora?.nome || p.status} para a Entrada (pedido voltou a valer)` });
+      return res.json({ pedido: r.rows[0] });
+    }
     if (!p.zen_ordem_separacao_id) return res.status(409).json({ erro: 'O pedido ainda não tem ordem de separação no Zen.' });
     const atual = ['entrada', 'liberacao'].includes(p.status) ? 'entrada' : p.status;
     if (status === atual) return res.json({ pedido: p });

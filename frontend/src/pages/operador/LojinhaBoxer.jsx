@@ -679,7 +679,12 @@ function CardAbertoLojinha({ p, cfg, colunas, botoes = {}, carregar, onFechar, o
               <p className="text-sm font-bold text-[var(--c-texto)]">Mover pedido para</p>
               <button onClick={fechar} aria-label="Fechar" className="p-1 text-[var(--c-suave)] hover:text-[var(--c-texto)]"><X size={18} /></button>
             </div>
-            {!podeMover && <p className="text-[11px] rounded-xl border border-[var(--c-borda)] px-3 py-2 text-[var(--c-suave)]">O pedido sai da Entrada sozinho quando o Zen criar a ordem de separação.</p>}
+            {naFaseCancelado && !p.zen_pedido_id && !p.zen_ordem_separacao_id ? (
+              <button onClick={() => { if (window.confirm('Voltar este pedido para a Entrada? Use quando o pedido voltou a valer: na Entrada você cria o pedido no Zen de novo.')) mover('entrada'); }} disabled={movendo}
+                className="w-full flex items-center gap-2 rounded-xl border border-[var(--c-destaque)]/50 bg-[var(--c-destaque)]/15 px-3 py-2 text-xs font-semibold text-left text-[var(--c-destaque)] hover:bg-[var(--c-destaque)]/25 disabled:opacity-40">
+                <ArrowLeft size={13} className="shrink-0" /><span className="flex-1 truncate">Voltar para a Entrada</span>
+              </button>
+            ) : !podeMover && <p className="text-[11px] rounded-xl border border-[var(--c-borda)] px-3 py-2 text-[var(--c-suave)]">O pedido sai da Entrada sozinho quando o Zen criar a ordem de separação.</p>}
             {proxima && botao(proxima, true)}
             {movendo && <p className="flex items-center gap-2 text-[11px] text-[var(--c-suave)]"><Spinner size={12} /> Movendo…</p>}
             {outros.length > 0 && <div className="space-y-1.5 pt-3 border-t border-[var(--c-borda)]">{outros.map(c => botao(c))}</div>}
