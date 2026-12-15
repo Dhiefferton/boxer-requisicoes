@@ -12,6 +12,15 @@
 // ============================================================
 export const NOVIDADES = [
   {
+    chave: '2026-12-15-orcamentos-filtro-aprovacao',
+    tipo: 'novidade',
+    tela: 'orcamentos',
+    titulo: 'Filtro de aprovação nos Pedidos de Orçamento',
+    texto: 'Ao lado da busca agora tem um filtro para ver só os orçamentos Aprovados, Aprovados parcialmente, Recusados ou ainda Sem aprovação.',
+    como_usar: 'Pedidos de Orçamento › escolha a opção na caixa "Todas as aprovações". Dá para usar junto com a busca. Volte para "Todas as aprovações" para ver tudo.',
+    link: '/pedidos-orcamento',
+  },
+  {
     chave: '2026-12-15-laudos-automaticos',
     tipo: 'novidade',
     tela: 'logistica_cif',

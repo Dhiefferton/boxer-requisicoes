@@ -48,6 +48,24 @@ function combinaBusca(pedido, busca) {
   return termos.every(t => texto.includes(t) || (/^[\d./-]+$/.test(t) && t.replace(/\D/g, '') && digitos.includes(t.replace(/\D/g, ''))));
 }
 
+// Filtro de aprovação (campo "Aprovação" do card, vindo do Pipefy) — 15/12/2026
+const FILTROS_APROVACAO = [
+  { valor: '', rotulo: 'Todas as aprovações' },
+  { valor: 'aprovado', rotulo: 'Aprovado' },
+  { valor: 'parcial', rotulo: 'Aprovado parcialmente' },
+  { valor: 'recusado', rotulo: 'Recusado' },
+  { valor: 'sem', rotulo: 'Sem aprovação' },
+];
+function tipoAprovacao(pedido) {
+  const a = semAcento(pedido?.aprovacao || '').trim();
+  if (!a) return 'sem';
+  if (a.includes('parcial')) return 'parcial';
+  if (/recus|reprov/.test(a)) return 'recusado';
+  if (a.startsWith('aprov')) return 'aprovado';
+  return 'outro';
+}
+const combinaAprovacao = (pedido, filtro) => !filtro || tipoAprovacao(pedido) === filtro;
+
 const brl = (v) => (v === null || v === undefined) ? '—'
   : Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
@@ -87,6 +105,7 @@ export default function PedidosOrcamento() {
     finally { setTrazendo(false); setTimeout(() => setAvisoPipefy(''), 8000); }
   }
   // ?busca= vem da busca do topo da tela Início
+  const [filtroAprovacao, setFiltroAprovacao] = useState('');
   const [busca, setBusca] = useState(() => { try { return new URLSearchParams(window.location.search).get('busca') || ''; } catch { return ''; } });
   // ?card=<id> (QR code da etiqueta de entrada): abre esse card direto
   const [cardDaUrl] = useState(() => { try { return Number(new URLSearchParams(window.location.search).get('card')) || null; } catch { return null; } });
@@ -184,6 +203,10 @@ export default function PedidosOrcamento() {
               className="w-56 sm:w-64 pl-8 pr-7 py-2 rounded-xl text-xs bg-[var(--c-superficie)] border border-[var(--c-borda)] text-[var(--c-texto)] focus:outline-none focus:border-[var(--c-destaque)]" />
             {busca && <button onClick={() => setBusca('')} title="Limpar" className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--c-suave)] hover:text-[var(--c-texto)]"><X size={12} /></button>}
           </div>
+          <select value={filtroAprovacao} onChange={e => setFiltroAprovacao(e.target.value)} title="Filtrar pela aprovação do orçamento"
+            className={`py-2 pl-2.5 pr-7 rounded-xl text-xs bg-[var(--c-superficie)] border text-[var(--c-texto)] focus:outline-none focus:border-[var(--c-destaque)] ${filtroAprovacao ? 'border-[var(--c-destaque)]' : 'border-[var(--c-borda)]'}`}>
+            {FILTROS_APROVACAO.map(f => <option key={f.valor} value={f.valor}>{f.rotulo}</option>)}
+          </select>
           {botoes.novo_card && (
             <button onClick={() => setNovoCard(true)} title="Criar card aqui no B-Requisições"
               className="flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold bg-[var(--c-destaque)] text-white hover:bg-[var(--c-destaque-h)]">
@@ -221,18 +244,19 @@ export default function PedidosOrcamento() {
       ) : (
         <div className="flex gap-3 sm:gap-4 overflow-x-auto pb-2 snap-x snap-mandatory sm:snap-none scroll-px-3 -mx-3 px-3 sm:mx-0 sm:px-0 xl:flex-1 xl:min-h-0 [&::-webkit-scrollbar]:h-3 [&::-webkit-scrollbar-track]:bg-[var(--c-superficie)] [&::-webkit-scrollbar-track]:rounded-full [&::-webkit-scrollbar-thumb]:bg-[var(--c-suave)] [&::-webkit-scrollbar-thumb]:rounded-full">
           {COLUNAS.map(({ status, titulo, cor, badge, arquivada, admin, hex }) => {
-            const itens = pedidos.filter(p => p.status === status && combinaBusca(p, busca));
+            const itens = pedidos.filter(p => p.status === status && combinaBusca(p, busca) && combinaAprovacao(p, filtroAprovacao));
+            const filtrando = !!busca || !!filtroAprovacao;
             // Requisitar Peças fica sempre visível (é onde o card entra para criar o pedido no Zen)
             if (ocultarVazias && !itens.length) return null;
             return (
-              <Coluna key={`${status}${busca ? '-busca' : ''}`} titulo={titulo} cor={cor} badge={badge} hex={hex} total={itens.length} arquivada={arquivada && !busca} soAdmin={admin}
+              <Coluna key={`${status}${filtrando ? '-busca' : ''}`} titulo={titulo} cor={cor} badge={badge} hex={hex} total={itens.length} arquivada={arquivada && !filtrando} soAdmin={admin}
                 onConfigurar={botoes.configurar ? () => setVerConfig(status) : undefined}
                 arraste={arrastando ? { pode: podeSoltar(arrastando, status), sobre: soltando === status } : null}
                 onArrasteSobre={() => setSoltando(status)} onArrasteSai={() => setSoltando(s => (s === status ? null : s))}
                 onSoltar={() => soltar(status)}>
                 {itens.length === 0 ? (
                   <div className="border-2 border-dashed border-[var(--c-borda)] rounded-2xl py-8 text-center">
-                    <p className="text-xs text-[var(--c-suave)]">{busca ? 'Nada encontrado' : 'Sem pedidos'}</p>
+                    <p className="text-xs text-[var(--c-suave)]">{filtrando ? 'Nada encontrado' : 'Sem pedidos'}</p>
                   </div>
                 ) : (
                   itens.map(pedido => (
