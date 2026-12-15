@@ -332,7 +332,8 @@ export async function consultarOrdemSeparacao(ordemId) {
  * A NF só existe depois que o faturamento cria/emite a nota do romaneio.
  */
 export async function documentosZen({ zen_pedido_id, zen_ordem_separacao_id, zen_venda_numero }) {
-  const r = { vendaNumero: zen_venda_numero || null, nfNumero: null, nfId: null, nfStatus: null };
+  // nfConferida: o Zen respondeu e deu para saber se existe nota (sem nota = nota desfeita/excluída no Zen)
+  const r = { vendaNumero: zen_venda_numero || null, nfNumero: null, nfId: null, nfStatus: null, nfConferida: false };
   if (zen_pedido_id && !r.vendaNumero) {
     const v = await zen('GET', `/sale/sale/${zen_pedido_id}`).catch(() => null);
     r.vendaNumero = v ? String(v.number ?? v.code ?? zen_pedido_id) : null;
@@ -340,8 +341,10 @@ export async function documentosZen({ zen_pedido_id, zen_ordem_separacao_id, zen
   if (zen_ordem_separacao_id) {
     const ordem = await zen('GET', `/material/pickingOrder/${zen_ordem_separacao_id}`);
     const romaneioId = ordem?.outgoingList?.id;
+    if (ordem && !romaneioId) r.nfConferida = true; // ordem sem romaneio: não tem nota
     if (romaneioId) {
-      const notas = await zen('GET', `/fiscal/outgoingInvoice?q=${q(`outgoingList.id==${romaneioId}`)}&max=5`).catch(() => []);
+      const notas = await zen('GET', `/fiscal/outgoingInvoice?q=${q(`outgoingList.id==${romaneioId}`)}&max=5`).catch(() => null);
+      if (notas !== null) r.nfConferida = true;
       const lista = Array.isArray(notas) ? notas : (notas?.content || notas?.data || []);
       // Nota refeita (cancelada e emitida de novo): vale a mais nova que não foi cancelada/denegada
       const validas = lista.filter(x => x && !/CANCEL|DENIED|DENEG|INUTIL/i.test(String(x.status || ''))).sort((a, b) => Number(b.id || 0) - Number(a.id || 0));

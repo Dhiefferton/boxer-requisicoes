@@ -418,7 +418,7 @@ function atualizarDocumentosOrcamento() {
   if (docsRodando || Date.now() - docsUltima < 20000) return docsRodando || Promise.resolve();
   docsUltima = Date.now();
   docsRodando = (async () => {
-    const r = await query(`SELECT id, zen_pedido_id, zen_ordem_separacao_id, zen_venda_numero, aprovacao, status, cliente_nome FROM pedidos_orcamento
+    const r = await query(`SELECT id, zen_pedido_id, zen_ordem_separacao_id, zen_venda_numero, zen_nota_id, aprovacao, status, cliente_nome FROM pedidos_orcamento
        WHERE zen_pedido_id IS NOT NULL AND status != 'cancelado' AND created_at > NOW() - INTERVAL '90 days'
          AND (((zen_venda_numero IS NULL OR zen_nf_numero IS NULL) AND (zen_docs_em IS NULL OR zen_docs_em < NOW() - INTERVAL '10 minutes'))
            -- NF já lida: confere de novo a cada 30 min nos últimos 30 dias (nota cancelada e refeita muda o número)
@@ -427,8 +427,19 @@ function atualizarDocumentosOrcamento() {
     await Promise.all(r.rows.map(async (p) => {
       try {
         const d = await documentosZen(p);
+        // Nota desfeita/excluída no Zen (15/12/2026): o Zen respondeu sem nota → limpa a nota guardada,
+        // senão os botões "Cancelar/Excluir pedido no Zen" nunca voltam.
+        const notaSumiu = !!d.nfConferida && !d.nfId && !!p.zen_nota_id;
         await query(`UPDATE pedidos_orcamento SET zen_venda_numero = COALESCE($2, zen_venda_numero), zen_nf_numero = $3,
-            zen_nota_id = COALESCE($4, zen_nota_id), zen_nf_status = $5, zen_docs_em = NOW() WHERE id = $1`, [p.id, d.vendaNumero, d.nfNumero, d.nfId, d.nfStatus]);
+            zen_nota_id = CASE WHEN $6::boolean THEN NULL ELSE COALESCE($4, zen_nota_id) END, zen_nf_status = $5, zen_docs_em = NOW() WHERE id = $1`,
+          [p.id, d.vendaNumero, d.nfNumero, d.nfId, d.nfStatus, notaSumiu]);
+        if (notaSumiu) {
+          await registrarMovimento(p.id, 'nota_desfeita_zen', {
+            de: p.status, para: p.status, usuario: null, origem: 'sistema',
+            descricao: `A nota fiscal #${p.zen_nota_id} não existe mais no Zen (foi desfeita/excluída) — o pedido de venda #${p.zen_pedido_id} pode ser cancelado ou excluído de novo`,
+            detalhes: { zen_pedido_id: p.zen_pedido_id, zen_nota_id_antiga: p.zen_nota_id, automatico: true },
+          }).catch(() => {});
+        }
         // Orçamento recusado com a NF CANCELADA no Zen (12/12/2026): o card vira pedido cancelado.
         // Só com "Aprovação" recusada: nota cancelada para ser refeita (orçamento aprovado) não mexe no card.
         if (/CANCEL/i.test(String(d.nfStatus || '')) && ehRecusado(p.aprovacao)) {
