@@ -12,6 +12,15 @@
 // ============================================================
 export const NOVIDADES = [
   {
+    chave: '2026-12-15-laudos-automaticos',
+    tipo: 'novidade',
+    tela: 'logistica_cif',
+    titulo: 'Laudos novos entram sozinhos na Garantia',
+    texto: 'Todo laudo salvo na pasta LAUDO TÉCNICO OFICIAL (nome começando com o número, em .odg ou .pdf) passa a entrar sozinho na database "Causa identificada", uma vez por dia útil: cria a causa nova ou atualiza o texto da que já existe. Já entrou o 302 - Sensor de Efeito Hall em curto (E18).',
+    como_usar: 'Salve o laudo na pasta como sempre, com o número na frente do nome (ex.: "303 - ...odg"). No dia seguinte a causa aparece para escolher no card, e o PDF do laudo já sai com o texto.',
+    link: null,
+  },
+  {
     chave: '2026-12-14-homologacao-sankhya',
     tipo: 'novidade',
     tela: 'telas',
