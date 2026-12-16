@@ -16,10 +16,8 @@
 // Alternativa genérica: PMD_FOTO_URL com {sku} no lugar do código.
 // ============================================================
 import { query } from '../config/db.js';
-import { getToken } from '../integrations/erpZen.js';
+import * as erp from '../erp/index.js'; // camada única do ERP (notas de entrada)
 
-const ZEN_BASE_URL = 'https://api.zenerp.app.br';
-const ZEN_TENANT = 'boxer';
 const PERFIL_PESSOA_EXTERIOR = 1164;
 const DATA_CORTE = '2026-10-12';
 const PERFIS_PECA = ['PEC', 'PEC/S'];
@@ -29,18 +27,6 @@ const STATUS_FISCAL = {
   FINISHED: 'Finalizada', CANCELED: 'Cancelada',
 };
 
-async function zenGet(caminho) {
-  const token = await getToken();
-  const r = await fetch(`${ZEN_BASE_URL}${caminho}`, {
-    headers: { Accept: 'application/json', Authorization: `Bearer ${token}`, tenant: ZEN_TENANT },
-    signal: AbortSignal.timeout(25000),
-  });
-  const texto = await r.text();
-  let dados = null; try { dados = texto ? JSON.parse(texto) : null; } catch { /* não-JSON */ }
-  if (!r.ok) throw new Error(`ZenERP GET ${caminho.split('?')[0]} → ${r.status}: ${dados?.message || texto.slice(0, 200)}`);
-  return dados;
-}
-const q = (expr) => encodeURIComponent(expr);
 
 // ── Estrutura ─────────────────────────────────────────────────
 let estrutura = null;
@@ -120,7 +106,7 @@ function itemDaNota(i) {
 }
 
 async function itensPecaDaNota(nfId) {
-  const lista = await zenGet(`/fiscal/incomingInvoiceItem?q=${q(`invoice.id==${nfId}`)}&max=500`);
+  const lista = await erp.notasEntrada.itens({ q: `invoice.id==${nfId}`, max: 500 });
   const todos = (Array.isArray(lista) ? lista : []).map(itemDaNota);
   return { total: todos.length, pecas: todos.filter(i => PERFIS_PECA.includes(i.perfil.toUpperCase())) };
 }
@@ -156,7 +142,7 @@ async function resumoPorNota(ids) {
 export async function listarNotas(req, res, next) {
   try {
     await garantirEstrutura();
-    const lista = await zenGet(`/fiscal/incomingInvoice?q=${q(`fiscalProfilePerson.id==${PERFIL_PESSOA_EXTERIOR}`)}&order=-date&max=60`);
+    const lista = await erp.notasEntrada.listar({ q: `fiscalProfilePerson.id==${PERFIL_PESSOA_EXTERIOR}`, order: '-date', max: 60 });
     const notas = (Array.isArray(lista) ? lista : [])
       .filter(n => !n.date || String(n.date).slice(0, 10) >= DATA_CORTE)
       .filter(n => n.status !== 'CANCELED');
@@ -218,7 +204,7 @@ export async function detalharNota(req, res, next) {
     await garantirEstrutura();
     const id = Number(req.params.id);
     if (!id) return res.status(400).json({ erro: 'Nota inválida.' });
-    const nota = await zenGet(`/fiscal/incomingInvoice/${id}`);
+    const nota = await erp.notasEntrada.porId(id);
     if (nota?.fiscalProfilePerson?.id && Number(nota.fiscalProfilePerson.id) !== PERFIL_PESSOA_EXTERIOR) {
       return res.status(400).json({ erro: 'Esta nota não é de importação.' });
     }
