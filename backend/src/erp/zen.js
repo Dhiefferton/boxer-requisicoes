@@ -15,6 +15,28 @@ const qs = (params) => {
   return p.length ? `?${p.map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&')}` : '';
 };
 
+// Cliente completo (mesma regra do zen() de integrations/zenPedidoVenda.js e zenLojinha.js):
+// GET de registro por id que volta 200 sem corpo = "não existe mais" (404).
+async function chamar(metodo, caminho, corpo) {
+  const token = await getToken();
+  const resp = await fetch(`${ZEN_BASE_URL}${caminho}`, {
+    method: metodo,
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, tenant: ZEN_TENANT },
+    body: corpo ? JSON.stringify(corpo) : undefined,
+  });
+  const texto = await resp.text();
+  let dados = null;
+  try { dados = texto ? JSON.parse(texto) : null; } catch { /* não-JSON */ }
+  if (!resp.ok) {
+    const msg = dados?.message || dados?.error || dados?.errors?.[0]?.message || texto.slice(0, 300) || resp.status;
+    throw new Error(`ZenERP ${metodo} ${caminho.split('?')[0]} → ${resp.status}: ${msg}`);
+  }
+  if (metodo === 'GET' && dados == null && /^\/[\w/]+\/\d+$/.test(caminho)) {
+    throw new Error(`ZenERP GET ${caminho} → 404: não existe mais no Zen`);
+  }
+  return dados;
+}
+
 async function get(caminho) {
   const token = await getToken();
   const r = await fetch(`${ZEN_BASE_URL}${caminho}`, {
@@ -35,4 +57,12 @@ export const notasEntrada = {
   porId: (id) => get(`/fiscal/incomingInvoice/${id}`),
   /** Itens fiscais de notas de entrada (params: { q: 'invoice.id==123', max }). */
   itens: (params) => get(`/fiscal/incomingInvoiceItem${qs(params)}`),
+};
+
+// Cadastros: pessoas do ERP (clientes, vendedoras, transportadoras, fornecedores)
+export const cadastros = {
+  /** Lista pessoas (params: { q, max, order }). Devolve o JSON do Zen (lista). */
+  pessoas: (params) => chamar('GET', `/catalog/person/person${qs(params)}`),
+  /** Uma pessoa pelo id do ERP (erro "→ 404" se não existe mais). */
+  pessoa: (id) => chamar('GET', `/catalog/person/person/${id}`),
 };

@@ -21,6 +21,7 @@
 // ============================================================
 
 import { getToken } from './erpZen.js';
+import * as erp from '../erp/index.js'; // camada única do ERP (cadastros)
 
 const ZEN_BASE_URL = 'https://api.zenerp.app.br';
 const ZEN_TENANT   = 'boxer';
@@ -126,17 +127,17 @@ export async function buscarClienteZen(documento, nome) {
   if (mascarado) {
     const digitos = mascarado.replace(/\D/g, '');
     for (const valor of [mascarado, digitos]) {
-      const lista = await zen('GET', `/catalog/person/person?q=${q(`documentNumber=="${valor}"`)}&max=2`);
+      const lista = await erp.cadastros.pessoas({ q: `documentNumber=="${valor}"`, max: 2 });
       if (Array.isArray(lista) && lista.length > 0) {
-        return zen('GET', `/catalog/person/person/${lista[0].id}`);
+        return erp.cadastros.pessoa(lista[0].id);
       }
     }
   }
   const n = String(nome || '').trim().replace(/"/g, '');
   if (n) {
-    const lista = await zen('GET', `/catalog/person/person?q=${q(`name=="${n}"`)}&max=3`);
+    const lista = await erp.cadastros.pessoas({ q: `name=="${n}"`, max: 3 });
     if (Array.isArray(lista) && lista.length === 1) {
-      const pessoa = await zen('GET', `/catalog/person/person/${lista[0].id}`);
+      const pessoa = await erp.cadastros.pessoa(lista[0].id);
       pessoa._achadoPeloNome = true;
       return pessoa;
     }
@@ -214,7 +215,7 @@ export async function criarPedidoVendaZen(pedido) {
 
   // 1–2. Cabeçalho
   if (!zenPedidoId) {
-    cliente = baixa ? await zen('GET', `/catalog/person/person/${CFG.pessoaTekweld}`) : await buscarClienteZen(pedido.cliente_cnpj, pedido.cliente_nome);
+    cliente = baixa ? await erp.cadastros.pessoa(CFG.pessoaTekweld) : await buscarClienteZen(pedido.cliente_cnpj, pedido.cliente_nome);
     const obs = montarObservacoes(pedido);
     const venda = await zen('POST', '/sale/sale', {
       company:                { id: CFG.company },
@@ -239,7 +240,7 @@ export async function criarPedidoVendaZen(pedido) {
 
     // 3. Itens — só enquanto o pedido está em preparação
     if (venda.status === 'PREPARING') {
-      if (!cliente) cliente = await zen('GET', `/catalog/person/person/${venda.person.id}`);
+      if (!cliente) cliente = await erp.cadastros.pessoa(venda.person.id);
       const ehBaixa = Number(venda.fiscalProfileOperation?.id) === CFG.fiscalOpBaixa;
       // Pedido já criado com a operação errada (ex.: consumidor de MG como "Venda"): corrige antes dos itens
       if (!ehBaixa && Number(venda.fiscalProfileOperation?.id) !== operacaoDoCliente(cliente)) {

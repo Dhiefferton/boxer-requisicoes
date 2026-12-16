@@ -25,6 +25,7 @@
 import { getToken } from './erpZen.js';
 import { pedidoLIBruto, lojaIntegradaConfigurada } from './lojaIntegrada.js';
 import { pagamentosDaPreferencia, mercadoPagoConfigurado } from './mercadoPago.js';
+import * as erp from '../erp/index.js'; // camada única do ERP (cadastros)
 
 const ZEN_BASE_URL = 'https://api.zenerp.app.br';
 const ZEN_TENANT   = 'boxer';
@@ -86,7 +87,7 @@ const hojeSP = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_P
 let cacheVendedoras = null; // { em, lista }
 export async function listarVendedorasZen() {
   if (cacheVendedoras && Date.now() - cacheVendedoras.em < 60 * 60 * 1000) return cacheVendedoras.lista;
-  const pessoas = await zen('GET', `/catalog/person/person?q=${q('tags=="*salesperson*";type=="INDIVIDUAL"')}&max=500`);
+  const pessoas = await erp.cadastros.pessoas({ q: 'tags=="*salesperson*";type=="INDIVIDUAL"', max: 500 });
   const lista = (pessoas || [])
     .filter(p => !/\b(inactive|blocked)\b/.test(p.tags || ''))
     .map(p => ({ id: p.id, nome: p.name }))
@@ -168,14 +169,14 @@ async function buscarEmbalagem(codigo) {
 
 async function buscarPessoa(pedido) {
   if (pedido.cliente_id_zen) {
-    try { return await zen('GET', `/catalog/person/person/${pedido.cliente_id_zen}`); } catch { /* tenta pelo documento */ }
+    try { return await erp.cadastros.pessoa(pedido.cliente_id_zen); } catch { /* tenta pelo documento */ }
   }
   const d = String(pedido.documento || '').replace(/\D/g, '');
   const mascarado = d.length === 14 ? d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5')
     : d.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, '$1.$2.$3-$4');
   for (const v of [mascarado, d]) {
-    const l = await zen('GET', `/catalog/person/person?q=${q(`documentNumber=="${v}"`)}&max=2`);
-    if (Array.isArray(l) && l.length) return zen('GET', `/catalog/person/person/${l[0].id}`);
+    const l = await erp.cadastros.pessoas({ q: `documentNumber=="${v}"`, max: 2 });
+    if (Array.isArray(l) && l.length) return erp.cadastros.pessoa(l[0].id);
   }
   throw new Error('Cliente não encontrado no Zen.');
 }
@@ -397,7 +398,7 @@ export async function buscarVendaZen(numero) {
     catch (e) { if (/→ 404/.test(e.message)) throw Object.assign(new Error(`Pedido de venda ${n} não encontrado no Zen.`), { status: 404 }); throw e; }
   }
   if (!venda?.id) throw Object.assign(new Error(`Pedido de venda ${n} não encontrado no Zen.`), { status: 404 });
-  const pessoa = venda.person?.id ? await zen('GET', `/catalog/person/person/${venda.person.id}`).catch(() => venda.person) : venda.person;
+  const pessoa = venda.person?.id ? await erp.cadastros.pessoa(venda.person.id).catch(() => venda.person) : venda.person;
   const itens = await zen('GET', `/sale/saleItem?q=${q(`sale.id==${venda.id}`)}&max=200`) || [];
   return { venda, pessoa, itens };
 }
