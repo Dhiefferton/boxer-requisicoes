@@ -298,7 +298,8 @@ export function CustoViagem() {
     try {
       const resumo = await buscarESomarNotas(numeroNota)
       if (!resumo || resumo.encontradas === 0) {
-        show('Nenhuma das notas informadas foi encontrada no ZenERP.')
+        // Na homologação o Zen fica bloqueado: mostra o motivo em vez de "não encontrada"
+        show(resumo?.erro && /homologa/i.test(resumo.erro) ? resumo.erro : 'Nenhuma das notas informadas foi encontrada no ZenERP.')
         return
       }
 

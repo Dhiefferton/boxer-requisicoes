@@ -30,6 +30,8 @@ export interface NotasZenErpResumo {
   encontradas: number
   total: number
   naoEncontradas: string[]
+  /** Mensagem do servidor da primeira nota que falhou (ex.: Zen bloqueado na homologação) */
+  erro?: string
 }
 
 /** Busca uma ou várias notas (números separados por "/", "," ou espaço) no
@@ -45,8 +47,10 @@ export async function buscarESomarNotas(numerosTexto: string): Promise<NotasZenE
   const resultados = await Promise.allSettled(numeros.map((n) => buscarNotaZenErp(n)))
   const encontradas = resultados.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []))
   const naoEncontradas = numeros.filter((_, i) => resultados[i].status === 'rejected')
+  const falha = resultados.find((r) => r.status === 'rejected') as PromiseRejectedResult | undefined
+  const erro = falha ? String((falha.reason as Error)?.message || '') : undefined
   if (encontradas.length === 0) {
-    return { valorNota: null, peso: null, destino: null, encontradas: 0, total: numeros.length, naoEncontradas }
+    return { valorNota: null, peso: null, destino: null, encontradas: 0, total: numeros.length, naoEncontradas, erro }
   }
 
   const somaValor = encontradas.reduce((soma, n) => soma + (n.valorNota ?? 0), 0)
