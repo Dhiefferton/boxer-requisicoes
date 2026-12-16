@@ -7,6 +7,7 @@
 // Acesso: tela "frotas" (Ver = consulta e calcula; Ver e mexer = grava baú e simulações).
 // A conta em si é feita na tela (frontend/src/frotas/lib/cubagem.ts).
 // ============================================================
+import { emHomologacao } from '../config/tenant.js';
 import { query } from '../config/db.js';
 import { telasDoUsuario } from '../middlewares/telas.js';
 
@@ -63,7 +64,8 @@ async function wms(caminho, opcoes = {}) {
   try {
     const r = await fetch(`${base}/frotas/cubagem${caminho}`, {
       ...opcoes, signal: ctrl.signal,
-      headers: { Authorization: `Bearer ${segredo}`, 'Content-Type': 'application/json' },
+      // homologação (16/12/2026): o WMS também usa o banco de teste e não consulta o Zen
+      headers: { Authorization: `Bearer ${segredo}`, 'Content-Type': 'application/json', ...(emHomologacao() ? { 'x-ambiente': 'homologacao' } : {}) },
     });
     const j = await r.json().catch(() => null);
     if (!r.ok) { const e = new Error(j?.erro || `O WMS respondeu ${r.status}.`); e.status = r.status === 401 ? 502 : r.status; throw e; }

@@ -8,6 +8,7 @@
 //  • Frotas (Supabase Auth): gera um link mágico de uso único pela API admin do Supabase do Frotas.
 //    Precisa das variáveis FROTAS_SUPABASE_URL e FROTAS_SUPABASE_SERVICE_KEY (só aqui no servidor).
 // ============================================================
+import { emHomologacao } from '../config/tenant.js';
 import crypto from 'crypto';
 import { query } from '../config/db.js';
 
@@ -111,7 +112,7 @@ export async function notaFrotas(req, res) {
   const base = process.env.BOXER_WMS_API_URL, segredo = process.env.FROTAS_API_SECRET;
   if (!base || !segredo) return res.status(500).json({ erro: 'BOXER_WMS_API_URL / FROTAS_API_SECRET não configurados neste servidor' });
   try {
-    const r = await fetch(`${base.replace(/\/$/, '')}/frotas/nota?numero=${encodeURIComponent(numero)}`, { headers: { Authorization: `Bearer ${segredo}` } });
+    const r = await fetch(`${base.replace(/\/$/, '')}/frotas/nota?numero=${encodeURIComponent(numero)}`, { headers: { Authorization: `Bearer ${segredo}`, ...(emHomologacao() ? { 'x-ambiente': 'homologacao' } : {}) } });
     const corpo = await r.json().catch(() => null);
     res.status(r.ok ? 200 : r.status).json(corpo || { erro: `boxer-wms-api respondeu ${r.status}` });
   } catch (e) { console.error('Nota Frotas:', e.message); res.status(502).json({ erro: 'Erro ao consultar o boxer-wms-api. Tente novamente em instantes.' }); }
