@@ -13,6 +13,7 @@
 // ============================================================
 import { query } from '../config/db.js';
 import { getToken } from '../integrations/erpZen.js';
+import * as erp from '../erp/index.js'; // camada única do ERP (estoque)
 import { MAQUINAS_LISTA } from './maquinasLista.js';
 
 // Descrição das máquinas da lista oficial (Catálogo › Máquinas) não é trocada pelo PDM
@@ -94,12 +95,8 @@ export const diagnosticoZen = { fonte: null, emLote: 0, umPorUm: 0, erros: [] };
 async function zenLista(token, caminho, filtro) {
   const todos = [];
   for (let first = 0; first < 5000; first += 100) {
-    const r = await fetch(`${ZEN_BASE_URL}${caminho}?q=${encodeURIComponent(filtro)}&first=${first}&max=100`, {
-      headers: { Accept: 'application/json', Authorization: `Bearer ${token}`, tenant: ZEN_TENANT },
-      signal: AbortSignal.timeout(25000),
-    });
-    if (!r.ok) { const e = new Error(`ZenERP ${caminho} respondeu ${r.status}`); e.status = r.status; throw e; }
-    const d = await r.json();
+    const params = { q: filtro, first, max: 100 };
+    const d = caminho === '/material/stock' ? await erp.estoque.linhas(params) : await erp.estoque.embalagens(params);
     const lote = Array.isArray(d) ? d : d?.data || [];
     todos.push(...lote);
     if (lote.length < 100) break;
@@ -163,10 +160,7 @@ async function produtosNoZen(codigos, opcoes = {}) {
       while (j < semPerfil.length) {
         const [code, v] = semPerfil[j++];
         try {
-          const r = await fetch(`${ZEN_BASE_URL}/catalog/product/productPacking/${v.idEmbalagem}`, {
-            headers: { Accept: 'application/json', Authorization: `Bearer ${token}`, tenant: ZEN_TENANT }, signal: AbortSignal.timeout(20000) });
-          if (!r.ok) throw new Error(`respondeu ${r.status}`);
-          const d = await r.json();
+          const d = await erp.estoque.embalagem(v.idEmbalagem);
           const perfil = d?.product?.productProfile?.code || d?.productProfile?.code || null;
           if (perfil) achados.set(code, { ...v, perfil, maquina: String(perfil).toUpperCase() === 'MAQ' });
         } catch (e) { if (diagnosticoZen.erros.length < 5) diagnosticoZen.erros.push(`perfil ${code}: ${e.message}`); }

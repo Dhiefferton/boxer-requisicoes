@@ -1,4 +1,5 @@
 ﻿import { getToken } from '../integrations/erpZen.js';
+import * as erp from '../erp/index.js'; // camada única do ERP (estoque)
 import { MAQUINAS_LISTA, VOLTAR_PARA_PECAS } from './maquinasLista.js';
 
 const ZEN_BASE_URL = 'https://api.zenerp.app.br';
@@ -127,21 +128,8 @@ export async function forcerSync(db) {
 // sincronização normal.
 export async function debugEstoquePorCodigo(codigo) {
   if (codigo === 'enderecos-fora') return relatorioEnderecosFora();
-  const token = await getToken();
   const filtro = `(productPacking.product.productProfile.code=="PEC" or productPacking.product.productProfile.code=="PEC/S") and productPacking.product.code=="${codigo}"`;
-  const url = `${ZEN_BASE_URL}/material/stock?q=${encodeURIComponent(filtro)}&first=0&max=500`;
-  const response = await fetch(url, {
-    headers: {
-      'accept': 'application/json',
-      'Authorization': `Bearer ${token}`,
-      'tenant': ZEN_TENANT,
-    },
-  });
-  if (!response.ok) {
-    const erro = await response.text().catch(() => '');
-    throw new Error(`ZenERP respondeu ${response.status}: ${erro}`);
-  }
-  const pagina = await response.json();
+  const pagina = await erp.estoque.linhas({ q: filtro, first: 0, max: 500 });
   const itens = Array.isArray(pagina) ? pagina : [];
   return itens; // retorna o objeto CRU completo, sem filtrar campos
 }
@@ -162,34 +150,13 @@ async function relatorioEnderecosFora() {
 }
 
 async function buscaEstoque(perfis = [1002, 1003], extras = {}) {
-  const token = await getToken();
-  const url = `${ZEN_BASE_URL}/system/data/dataSourceOpRead`;
-  const body = {
-    'code': "/material/report/stockCube",
-    'parameters': {
-      'SHOW_PRODUCT': true,
-      'SHOW_PRODUCT_PACKING': true,
-      'PRODUCT_PROFILE_IDS': perfis,
-      'TYPE_LIST': ["REGULAR"],
-      ...extras,
-    }
-  };
-
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'accept': 'application/json',
-      'Content-Type': 'application/json',
-      'Authorization': `Bearer ${token}`,
-      'tenant': ZEN_TENANT
-    },
-    body: JSON.stringify(body)
+  return erp.estoque.cubo({
+    'SHOW_PRODUCT': true,
+    'SHOW_PRODUCT_PACKING': true,
+    'PRODUCT_PROFILE_IDS': perfis,
+    'TYPE_LIST': ["REGULAR"],
+    ...extras,
   });
-  if (!response.ok) {
-    const erro = await response.text().catch(() => '');
-    throw new Error(`ZenERP respondeu ${response.status}: ${erro}`);
-  }
-  return await response.json();
 }
 
 // ============================================================
@@ -209,20 +176,10 @@ const MAX_NOVAS_POR_SYNC = 300;
 
 let _idsPerfisMaq = null;
 
-async function zenGet(token, caminho) {
-  const response = await fetch(`${ZEN_BASE_URL}${caminho}`, {
-    headers: { 'accept': 'application/json', 'Authorization': `Bearer ${token}`, 'tenant': ZEN_TENANT },
-  });
-  if (!response.ok) {
-    const erro = await response.text().catch(() => '');
-    throw new Error(`ZenERP respondeu ${response.status}: ${erro.slice(0, 200)}`);
-  }
-  return response.json();
-}
 
 // Registros de estoque crus de um filtro (1 registro por série)
 async function stockPorFiltro(token, filtro, max = 1) {
-  const j = await zenGet(token, `/material/stock?q=${encodeURIComponent(filtro)}&first=0&max=${max}`);
+  const j = await erp.estoque.linhas({ q: filtro, first: 0, max });
   return Array.isArray(j) ? j : [];
 }
 

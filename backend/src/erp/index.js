@@ -6,7 +6,7 @@
 //   - produção    → ZenERP (adaptador erp/zen.js)
 //   - homologação → Sankhya quando existir; até lá, bloqueado com aviso claro
 // Migração aos poucos, um assunto por vez, sem mudar o comportamento da produção.
-// Assuntos já migrados: notasEntrada, cadastros.
+// Assuntos já migrados: notasEntrada, cadastros, estoque (leitura: sync do catálogo e PDM).
 // ============================================================
 import { emHomologacao } from '../config/tenant.js';
 import * as zen from './zen.js';
@@ -32,3 +32,4 @@ const assunto = (nome) => new Proxy({}, {
 
 export const notasEntrada = assunto('notasEntrada');
 export const cadastros = assunto('cadastros');
+export const estoque = assunto('estoque');

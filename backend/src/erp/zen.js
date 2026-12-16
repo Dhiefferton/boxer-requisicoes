@@ -66,3 +66,33 @@ export const cadastros = {
   /** Uma pessoa pelo id do ERP (erro "→ 404" se não existe mais). */
   pessoa: (id) => chamar('GET', `/catalog/person/person/${id}`),
 };
+
+// Estoque (sincronização do catálogo e PDM). Erros: Error com .status (HTTP do Zen).
+async function lerEstoque(caminho, rotulo, { timeoutMs = 25000, metodo = 'GET', corpo } = {}) {
+  const token = await getToken();
+  const r = await fetch(`${ZEN_BASE_URL}${caminho}`, {
+    method: metodo,
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, tenant: ZEN_TENANT },
+    body: corpo ? JSON.stringify(corpo) : undefined,
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  if (!r.ok) {
+    const texto = await r.text().catch(() => '');
+    const e = new Error(`ZenERP ${rotulo} respondeu ${r.status}: ${texto.slice(0, 200)}`);
+    e.status = r.status;
+    throw e;
+  }
+  return r.json();
+}
+export const estoque = {
+  /** Linhas de estoque (params: { q, first, max }). Devolve o JSON do Zen (lista). */
+  linhas: (params) => lerEstoque(`/material/stock${qs(params)}`, '/material/stock'),
+  /** Saldo agrupado (relatório stockCube). parametros: { PRODUCT_PROFILE_IDS, SHOW_ADDRESS, ... }. */
+  cubo: (parametros) => lerEstoque('/system/data/dataSourceOpRead', 'stockCube', {
+    metodo: 'POST', timeoutMs: 120000, corpo: { code: '/material/report/stockCube', parameters: parametros },
+  }),
+  /** Embalagens do produto no catálogo (params: { q, first, max }). */
+  embalagens: (params) => lerEstoque(`/catalog/product/productPacking${qs(params)}`, '/catalog/product/productPacking'),
+  /** Uma embalagem pelo id (traz product.productProfile). */
+  embalagem: (id) => lerEstoque(`/catalog/product/productPacking/${id}`, 'productPacking', { timeoutMs: 20000 }),
+};
