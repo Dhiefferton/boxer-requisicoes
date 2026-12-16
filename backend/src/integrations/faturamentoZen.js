@@ -11,22 +11,11 @@
 // Cópia incremental por dia (refaz os 3 últimos dias a cada passada).
 // ============================================================
 import { query } from '../config/db.js';
-import { getToken } from './erpZen.js';
+import * as erp from '../erp/index.js'; // camada única do ERP
 
-const ZEN = 'https://api.zenerp.app.br';
 const EMPRESA = 1009;                         // TEKSP
 const INICIO = '2026-10-01';                  // até 30/09 já está na planilha
 const TAGS_FORA = /mercadolivre|shopee|magalu|amazon|americanas/i;
-
-async function zenGet(caminho) {
-  const token = await getToken();
-  const r = await fetch(`${ZEN}${caminho}`, {
-    headers: { Accept: 'application/json', Authorization: `Bearer ${token}`, tenant: 'boxer' },
-    signal: AbortSignal.timeout(40000),
-  });
-  if (!r.ok) throw new Error(`ZenERP ${caminho.split('?')[0]} → ${r.status}`);
-  return r.json();
-}
 
 let estrutura = null;
 function garantirEstrutura() {
@@ -86,12 +75,15 @@ async function gravar(tipo, notas) {
 // esgotado, repete a mesma página com 20 e depois com 10 antes de desistir do dia.
 async function notasDoDia(recurso, dia) {
   const todas = [];
-  const q = encodeURIComponent(`date=ge=${dia};date=le=${dia}`);
+  const filtro = `date=ge=${dia};date=le=${dia}`;
   let first = 0, tamanho = 50;
   while (first < 5000) {
     let lista;
     try {
-      const pagina = await zenGet(`/fiscal/${recurso}?q=${q}&first=${first}&max=${tamanho}`);
+      const params = { q: filtro, first, max: tamanho };
+      const pagina = recurso === 'outgoingInvoice'
+        ? await erp.notasSaida.listar(params, { timeoutMs: 40000 })
+        : await erp.notasEntrada.listar(params, { timeoutMs: 40000 });
       lista = Array.isArray(pagina) ? pagina : [];
     } catch (e) {
       if (tamanho > 10) { tamanho = tamanho > 20 ? 20 : 10; continue; }

@@ -344,7 +344,7 @@ export async function documentosZen({ zen_pedido_id, zen_ordem_separacao_id, zen
     const romaneioId = ordem?.outgoingList?.id;
     if (ordem && !romaneioId) r.nfConferida = true; // ordem sem romaneio: não tem nota
     if (romaneioId) {
-      const notas = await zen('GET', `/fiscal/outgoingInvoice?q=${q(`outgoingList.id==${romaneioId}`)}&max=5`).catch(() => null);
+      const notas = await erp.notasSaida.listar({ q: `outgoingList.id==${romaneioId}`, max: 5 }).catch(() => null);
       if (notas !== null) r.nfConferida = true;
       const lista = Array.isArray(notas) ? notas : (notas?.content || notas?.data || []);
       // Nota refeita (cancelada e emitida de novo): vale a mais nova que não foi cancelada/denegada
@@ -388,10 +388,10 @@ async function conteudoArquivoZen(arq) {
 /** XML ou PDF (DANFE) da nota de saída nfId. Erro 409 enquanto a nota não foi autorizada. */
 export async function arquivoNotaZen(nfId, tipo) {
   const xml = tipo === 'xml';
-  const lista = await zen('GET', `/fiscal/br/dfeNfeProcOut?max=5&q=${q(`invoice.id==${nfId}`)}`).catch(() => []);
+  const lista = await erp.notasSaida.documentosNfe({ max: 5, q: `invoice.id==${nfId}` }).catch(() => []);
   const dfe = (Array.isArray(lista) ? lista : []).find(d => d?.status === 'PROCESSED' || d?.statusCode === 'PROCESSED');
   if (!dfe) throw Object.assign(new Error('A nota ainda não foi faturada (autorizada) no Zen.'), { status: 409 });
-  const doc = (xml ? dfe.file : dfe.fileDanfe) ? dfe : await zen('GET', `/fiscal/br/dfeNfeProcOut/${dfe.id}`);
+  const doc = (xml ? dfe.file : dfe.fileDanfe) ? dfe : await erp.notasSaida.documentoNfe(dfe.id);
   const arq = xml ? doc.file : doc.fileDanfe;
   if (!arq?.id && !arq?.url) throw Object.assign(new Error(`O Zen ainda não gerou o ${xml ? 'XML' : 'PDF (DANFE)'} desta nota.`), { status: 409 });
   const buffer = await conteudoArquivoZen(arq);
@@ -406,7 +406,7 @@ export async function romaneioDaOrdem(ordemId) {
   const id = ordem?.outgoingList?.id;
   if (!id) return null;
   let r = null;
-  try { r = await zen('GET', `/material/outgoingList/${id}`); } catch { r = null; }
+  try { r = await erp.romaneio.porId(id); } catch { r = null; }
   const num = (...vs) => { for (const v of vs) { const n = Number(v); if (v != null && v !== '' && Number.isFinite(n) && n > 0) return n; } return null; };
   return {
     id,
@@ -439,11 +439,11 @@ export async function finalizarRomaneioZen(pedido) {
   const romaneioId = ordem?.outgoingList?.id;
   if (!romaneioId) throw new Error(`Ordem de separação ${pedido.zen_ordem_separacao_id} sem romaneio de saída.`);
 
-  let romaneio = await zen('GET', `/material/outgoingList/${romaneioId}`);
+  let romaneio = await erp.romaneio.porId(romaneioId);
 
   if (romaneio.status === 'PICKED') {
-    await zen('POST', `/material/outgoingListOpPacked/${romaneioId}`);
-    romaneio = await zen('GET', `/material/outgoingList/${romaneioId}`);
+    await erp.romaneio.embalar(romaneioId);
+    romaneio = await erp.romaneio.porId(romaneioId);
   }
 
   let notaId = null;
@@ -453,7 +453,7 @@ export async function finalizarRomaneioZen(pedido) {
       const venda = await zen('GET', `/sale/sale/${pedido.zen_pedido_id}`).catch(() => null);
       if (venda?.fiscalProfileOperation?.id) fop = Number(venda.fiscalProfileOperation.id);
     }
-    const nota = await zen('POST', `/material/outgoingListOpOutgoingInvoiceCreate/${romaneioId}`, {
+    const nota = await erp.romaneio.gerarNota(romaneioId, {
       fiscalProfileOperationId: fop,
       invoiceSeriesId:          CFG.invoiceSeries,
     });
@@ -463,7 +463,7 @@ export async function finalizarRomaneioZen(pedido) {
   }
 
   if (!notaId) {
-    const notas = await zen('GET', `/fiscal/outgoingInvoice?q=${q(`outgoingList.id==${romaneioId}`)}&max=5`);
+    const notas = await erp.notasSaida.listar({ q: `outgoingList.id==${romaneioId}`, max: 5 });
     notaId = (notas || []).filter(n => n.status !== 'CANCELED').map(n => n.id).sort((a, b) => b - a)[0] || null;
   }
   if (!notaId) throw new Error(`Romaneio ${romaneioId} finalizado, mas a nota fiscal não foi encontrada.`);
@@ -508,7 +508,7 @@ async function cancelarOrdemSeparacao(saleId, ordemId) {
     // Ainda não deu: recua um passo na ordem / reserva / romaneio
     const ordem    = await zen('GET', `/material/pickingOrder/${ordemId}`);
     const reserva  = ordem?.reservation?.id   ? await zen('GET', `/material/reservation/${ordem.reservation.id}`)    : null;
-    const romaneio = ordem?.outgoingList?.id  ? await zen('GET', `/material/outgoingList/${ordem.outgoingList.id}`) : null;
+    const romaneio = ordem?.outgoingList?.id  ? await erp.romaneio.porId(ordem.outgoingList.id) : null;
 
     if (romaneio?.status === 'FINISHED') {
       throw new Error(`O romaneio ${romaneio.id} já foi finalizado (nota fiscal criada). Cancele a nota no Zen antes de retirar peças.`);
@@ -672,7 +672,7 @@ async function reabrirPedidoZen(saleId, venda) {
     const reservaId = ordem?.reservation?.id || null;
     if (reservaId) {
       const reserva = await zen('GET', `/material/reservation/${reservaId}`);
-      const romaneio = ordem?.outgoingList?.id ? await zen('GET', `/material/outgoingList/${ordem.outgoingList.id}`) : null;
+      const romaneio = ordem?.outgoingList?.id ? await erp.romaneio.porId(ordem.outgoingList.id) : null;
       const paraLinha = (l) => ({
         id: l.id, qtd: Number(l.quantity) || 0, sku: l.productPacking?.product?.code || l.productPacking?.code,
         serial: l.serial?.id && Number(l.serial.id) !== 0 && l.serial.code && l.serial.code !== '-' ? l.serial.code : null,
@@ -901,7 +901,7 @@ async function refazerSeparacao(ordemId, antes) {
     await zen('POST', `/material/reservationOpFinish/${reservaId}`);
     finalizada = true;
     if (antes.romaneioStatus === 'PACKED' && ordem?.outgoingList?.id) {
-      await zen('POST', `/material/outgoingListOpPacked/${ordem.outgoingList.id}`).catch(() => {});
+      await erp.romaneio.embalar(ordem.outgoingList.id).catch(() => {});
     }
   }
   return { reservaId, alocadas, faltas, finalizada };

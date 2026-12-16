@@ -17,11 +17,10 @@
 // Toda sexta o sistema fecha o relatório da semana (janela até quinta).
 // ============================================================
 import { query } from '../config/db.js';
-import { getToken } from './erpZen.js';
 import historico from './marketplaceHistorico.js';
 import { estoqueMarketplace } from '../controllers/inventarioController.js';
+import * as erp from '../erp/index.js'; // camada única do ERP
 
-const ZEN = 'https://api.zenerp.app.br';
 export const CORTE = '2026-09-19';            // a partir daqui vale o Zen
 const ZEN_INICIO = '2026-09-01';              // copia um pouco antes p/ conferir com a planilha
 const CANAIS = [
@@ -106,23 +105,13 @@ const SAIDAS = `(SELECT dia, codigo, descricao, canal, quantidade FROM mkt_saida
                   WHERE (origem = 'planilha' AND dia < '${CORTE}') OR (origem = 'zen' AND dia >= '${CORTE}'))`;
 
 // ── Cópia do Zen ──────────────────────────────────────────────
-async function zenGet(caminho) {
-  const token = await getToken();
-  const r = await fetch(`${ZEN}${caminho}`, {
-    headers: { Accept: 'application/json', Authorization: `Bearer ${token}`, tenant: 'boxer' },
-    signal: AbortSignal.timeout(30000),
-  });
-  if (!r.ok) throw new Error(`ZenERP ${caminho.split('?')[0]} → ${r.status}`);
-  return r.json();
-}
-
 /** Itens das notas de saída de um canal num dia (sem canceladas / em digitação) */
 async function itensDoDia(dia, tag) {
   const todos = [];
-  const q = encodeURIComponent(`invoice.date==${dia};invoice.tags==*${tag}*`);
+  const filtro = `invoice.date==${dia};invoice.tags==*${tag}*`;
   // Páginas de 50 (a resposta do Zen é pesada), 3 de cada vez em paralelo
   for (let first = 0; first < 3000; first += 150) {
-    const paginas = await Promise.all([0, 50, 100].map(d => zenGet(`/fiscal/outgoingInvoiceItem?q=${q}&first=${first + d}&max=50`)));
+    const paginas = await Promise.all([0, 50, 100].map(d => erp.notasSaida.itens({ q: filtro, first: first + d, max: 50 }, { timeoutMs: 30000 })));
     let fim = false;
     for (const pagina of paginas) {
       const lista = Array.isArray(pagina) ? pagina : [];

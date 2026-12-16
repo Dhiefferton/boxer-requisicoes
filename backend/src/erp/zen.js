@@ -52,7 +52,9 @@ async function get(caminho) {
 // Notas fiscais de entrada (recebimento de importação)
 export const notasEntrada = {
   /** Lista notas de entrada (params: { q, order, max }). Devolve o JSON do Zen. */
-  listar: (params) => get(`/fiscal/incomingInvoice${qs(params)}`),
+  listar: (params, opcoes = {}) => (opcoes.timeoutMs
+    ? lerComTempo(`/fiscal/incomingInvoice${qs(params)}`, opcoes.timeoutMs)
+    : get(`/fiscal/incomingInvoice${qs(params)}`)),
   /** Uma nota de entrada pelo id do ERP. */
   porId: (id) => get(`/fiscal/incomingInvoice/${id}`),
   /** Itens fiscais de notas de entrada (params: { q: 'invoice.id==123', max }). */
@@ -95,4 +97,41 @@ export const estoque = {
   embalagens: (params) => lerEstoque(`/catalog/product/productPacking${qs(params)}`, '/catalog/product/productPacking'),
   /** Uma embalagem pelo id (traz product.productProfile). */
   embalagem: (id) => lerEstoque(`/catalog/product/productPacking/${id}`, 'productPacking', { timeoutMs: 20000 }),
+};
+
+// Leitura com tempo-limite (faturamento e saídas de marketplace): erro "ZenERP <caminho> → <status>"
+async function lerComTempo(caminho, timeoutMs) {
+  const token = await getToken();
+  const r = await fetch(`${ZEN_BASE_URL}${caminho}`, {
+    headers: { Accept: 'application/json', Authorization: `Bearer ${token}`, tenant: ZEN_TENANT },
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  if (!r.ok) throw new Error(`ZenERP ${caminho.split('?')[0]} → ${r.status}`);
+  return r.json();
+}
+
+// Notas fiscais de saída
+export const notasSaida = {
+  /** Lista notas de saída (params: { q, first, max }). opcoes.timeoutMs = leitura com tempo-limite. */
+  listar: (params, opcoes = {}) => (opcoes.timeoutMs
+    ? lerComTempo(`/fiscal/outgoingInvoice${qs(params)}`, opcoes.timeoutMs)
+    : chamar('GET', `/fiscal/outgoingInvoice${qs(params)}`)),
+  /** Itens das notas de saída (params: { q, first, max }). */
+  itens: (params, opcoes = {}) => (opcoes.timeoutMs
+    ? lerComTempo(`/fiscal/outgoingInvoiceItem${qs(params)}`, opcoes.timeoutMs)
+    : chamar('GET', `/fiscal/outgoingInvoiceItem${qs(params)}`)),
+  /** Documentos da NF-e autorizada (XML/DANFE) — params: { max, q: 'invoice.id==X' }. */
+  documentosNfe: (params) => chamar('GET', `/fiscal/br/dfeNfeProcOut${qs(params)}`),
+  /** Um documento da NF-e pelo id (traz file = XML, fileDanfe = PDF). */
+  documentoNfe: (id) => chamar('GET', `/fiscal/br/dfeNfeProcOut/${id}`),
+};
+
+// Romaneio de saída (outgoingList)
+export const romaneio = {
+  /** Um romaneio pelo id (status: PICKED, PACKED, FINISHED...). */
+  porId: (id) => chamar('GET', `/material/outgoingList/${id}`),
+  /** GRAVA: marca o romaneio como embalado (PACKED). */
+  embalar: (id) => chamar('POST', `/material/outgoingListOpPacked/${id}`),
+  /** GRAVA: gera a nota fiscal de saída do romaneio ({ fiscalProfileOperationId, invoiceSeriesId }). */
+  gerarNota: (id, dados) => chamar('POST', `/material/outgoingListOpOutgoingInvoiceCreate/${id}`, dados),
 };
