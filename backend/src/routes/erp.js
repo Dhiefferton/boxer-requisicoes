@@ -2,7 +2,7 @@ import { sincronizarPdmSeLigado } from '../jobs/syncPdm.js';
 import { sincronizarFaturamento } from '../integrations/faturamentoZen.js';
 import express from 'express';
 import { statusSyncErp, forcerSync, debugEstoquePorCodigo } from '../jobs/syncErpEstoque.js';
-import { getToken } from '../integrations/erpZen.js';
+import * as erp from '../erp/index.js';
 import { pipefyQuery, pipefyQueryPlanilhas } from '../integrations/pipefyService.js';
 import { pedidoLIBruto, buscarPedidoLI, tentativasLI, getLIBruto } from '../integrations/lojaIntegrada.js';
 import { pagamentosDaPreferencia, getMPBruto, mercadoPagoConfigurado } from '../integrations/mercadoPago.js';
@@ -50,9 +50,8 @@ router.get('/debug-zen', async (req, res) => {
   const caminho = String(req.query.path || '');
   if (!caminho.startsWith('/')) return res.status(400).json({ erro: 'path inválido' });
   try {
-    const token = await getToken();
-    const r = await fetch(`https://api.zenerp.app.br${caminho}`, { headers: { Authorization: `Bearer ${token}`, tenant: 'boxer' } });
-    const texto = await r.text();
+    const r = await erp.diagnostico.bruto(caminho);
+    const texto = r.texto;
     let dados; try { dados = JSON.parse(texto); } catch { dados = texto.slice(0, 2000); }
     res.status(r.ok ? 200 : 502).json({ status: r.status, dados });
   } catch (e) { res.status(500).json({ erro: e.message }); }
@@ -63,9 +62,7 @@ router.get('/debug-zen', async (req, res) => {
 router.get('/debug-zen-rotas', async (req, res) => {
   if (req.query.secret !== process.env.CRON_SECRET) return res.status(401).json({ erro: 'Acesso negado' });
   try {
-    const token = await getToken();
-    const r = await fetch('https://api.zenerp.app.br/application.wadl', { headers: { Authorization: `Bearer ${token}`, tenant: 'boxer' } });
-    const wadl = await r.text();
+    const wadl = (await erp.diagnostico.bruto('/application.wadl')).texto;
     const re = new RegExp(String(req.query.filtro || ''), 'i');
     // monta caminhos completos (resource aninhado) com os métodos
     const pilha = []; const out = [];

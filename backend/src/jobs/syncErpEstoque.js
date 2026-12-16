@@ -2,7 +2,6 @@
 import * as erp from '../erp/index.js'; // camada única do ERP (estoque)
 import { MAQUINAS_LISTA, VOLTAR_PARA_PECAS } from './maquinasLista.js';
 
-const ZEN_BASE_URL = 'https://api.zenerp.app.br';
 const ZEN_TENANT   = 'boxer';
 const INTERVALO_MS = 5 * 60 * 1000;
 

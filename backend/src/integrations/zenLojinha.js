@@ -22,12 +22,10 @@
 //   • Prepara → aprova → ordem de separação (perfil LOJINHA)
 // Idempotente: segue do status atual do pedido no Zen.
 // ============================================================
-import { getToken } from './erpZen.js';
 import { pedidoLIBruto, lojaIntegradaConfigurada } from './lojaIntegrada.js';
 import { pagamentosDaPreferencia, mercadoPagoConfigurado } from './mercadoPago.js';
 import * as erp from '../erp/index.js'; // camada única do ERP (cadastros)
 
-const ZEN_BASE_URL = 'https://api.zenerp.app.br';
 const ZEN_TENANT   = 'boxer';
 
 const CFG = {
@@ -45,26 +43,6 @@ const CFG = {
   descontoAutorizado:     23,  // %
 };
 
-async function zen(metodo, caminho, corpo) {
-  const token = await getToken();
-  const resp = await fetch(`${ZEN_BASE_URL}${caminho}`, {
-    method: metodo,
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, tenant: ZEN_TENANT },
-    body: corpo ? JSON.stringify(corpo) : undefined,
-  });
-  const texto = await resp.text();
-  let dados = null;
-  try { dados = texto ? JSON.parse(texto) : null; } catch { /* não-JSON */ }
-  if (!resp.ok) {
-    const msg = dados?.message || dados?.error || dados?.errors?.[0]?.message || texto.slice(0, 300) || resp.status;
-    throw new Error(`ZenERP ${metodo} ${caminho.split('?')[0]} → ${resp.status}: ${msg}`);
-  }
-  // Registro que não existe (ex.: pedido excluído): o Zen responde 200 sem corpo — trata como 404
-  if (metodo === 'GET' && dados == null && /^\/[\w/]+\/\d+$/.test(caminho)) {
-    throw new Error(`ZenERP GET ${caminho} → 404: não existe mais no Zen`);
-  }
-  return dados;
-}
 // Transportadora do pedido no Zen (pessoa "shipping"): Sedex/PAC = Correios
 const TRANSPORTADORA_ZEN = {
   Sedex: 26861, PAC: 26861,                 // Empresa Brasileira De Correios E Telegrafos
@@ -162,9 +140,9 @@ export function calcularItens(pedido) {
 }
 
 async function buscarEmbalagem(codigo) {
-  const lista = await zen('GET', `/catalog/product/productPacking?q=${q(`code=="${codigo}"`)}&max=2`);
+  const lista = await erp.cadastros.produtos({ q: `code=="${codigo}"`, max: 2 });
   if (!Array.isArray(lista) || !lista.length) throw new Error(`Peça ${codigo} não encontrada no ZenERP.`);
-  return zen('GET', `/catalog/product/productPacking/${lista[0].id}`);
+  return erp.cadastros.produto(lista[0].id);
 }
 
 async function buscarPessoa(pedido) {
@@ -240,11 +218,11 @@ export async function descontarImpostosPorFora(zenPedidoId, alvos) {
   // alvos: { código da peça: valor da Lojinha do item (peças com desconto + frete do item) }
   // Em preparação o Zen só calcula os impostos quando pedido (saleOpTaxationCalc); a cada volta recalcula
   for (let volta = 0; volta < 3; volta++) {
-    await zen('POST', `/sale/saleOpTaxationCalc/${zenPedidoId}`);
-    const itens = await zen('GET', `/sale/saleItem?q=${q(`sale.id==${zenPedidoId}`)}&max=200`) || [];
+    await erp.pedidosVenda.calcularImpostos(zenPedidoId);
+    const itens = await erp.pedidosVenda.itens({ q: `sale.id==${zenPedidoId}`, max: 200 }) || [];
     let mexeu = false;
     for (const resumo of itens) {
-      const it = await zen('GET', `/sale/saleItem/${resumo.id}`);
+      const it = await erp.pedidosVenda.item(resumo.id);
       const valorLojinha = Number(alvos?.[String(it.productPacking?.code || '')]);
       const total = Number(it.totalValue || 0);
       if (!Number.isFinite(valorLojinha) || valorLojinha <= 0 || Math.abs(total - valorLojinha) < 0.005) continue;
@@ -260,13 +238,13 @@ export async function descontarImpostosPorFora(zenPedidoId, alvos) {
       const pct = Math.max(0, Math.min(99.9999, Math.round((1 - pecasAlvo / bruto) * 1e6) / 1e4));
       const corpo = { ...it, discountType: pct > 0 ? 'PERCENTAGE' : 'NONE', discountAmount: pct };
       for (const k of ['discountValue', 'productValue', 'operationValue', 'insideTaxValue', 'outsideTaxValue', 'totalValue', 'effectiveValue']) delete corpo[k];
-      await zen('PUT', '/sale/saleItem', corpo);
+      await erp.pedidosVenda.salvarItem(corpo);
       mexeu = true;
     }
     if (!mexeu) break;
   }
-  await zen('POST', `/sale/saleOpTaxationCalc/${zenPedidoId}`);
-  const finais = await zen('GET', `/sale/saleItem?q=${q(`sale.id==${zenPedidoId}`)}&max=200`) || [];
+  await erp.pedidosVenda.calcularImpostos(zenPedidoId);
+  const finais = await erp.pedidosVenda.itens({ q: `sale.id==${zenPedidoId}`, max: 200 }) || [];
   return { desconto: r2(finais.reduce((t, i) => t + Number(i.discountValue || 0), 0)), total: r2(finais.reduce((t, i) => t + Number(i.totalValue || 0), 0)) };
 }
 
@@ -277,7 +255,7 @@ export async function criarPedidoLojinhaZen(pedido) {
 
   let zenPedidoId = pedido.zen_pedido_id || null;
   if (zenPedidoId) {
-    try { await zen('GET', `/sale/sale/${zenPedidoId}`); }
+    try { await erp.pedidosVenda.porId(zenPedidoId); }
     catch (e) { if (/→ 404/.test(e.message)) zenPedidoId = null; else throw e; }
   }
 
@@ -295,7 +273,7 @@ export async function criarPedidoLojinhaZen(pedido) {
   if (!zenPedidoId) {
     const obs = [`LB: ${pedido.numero_pedido}`,
       `Envio: ${pedido.tipo_envio}${pedido.transportadora ? ` - ${pedido.transportadora}` : ''}`].join('\n');
-    const venda = await zen('POST', '/sale/sale', {
+    const venda = await erp.pedidosVenda.criar({
       company:                { id: CFG.company },
       saleProfile:            { id: perfil.id },
       fiscalProfileOperation: { id: perfil.id === CFG.saleProfileRegimeNormal || cfop.codigo !== '6.108' ? CFG.fiscalOpVenda : CFG.fiscalOpNaoContrib },
@@ -315,11 +293,11 @@ export async function criarPedidoLojinhaZen(pedido) {
   resultado.zenPedidoId = zenPedidoId;
 
   try {
-    let venda = await zen('GET', `/sale/sale/${zenPedidoId}`);
+    let venda = await erp.pedidosVenda.porId(zenPedidoId);
 
     // 2. Itens (só em preparação)
     if (venda.status === 'PREPARING') {
-      const existentes = await zen('GET', `/sale/saleItem?q=${q(`sale.id==${zenPedidoId}`)}&max=200`);
+      const existentes = await erp.pedidosVenda.itens({ q: `sale.id==${zenPedidoId}`, max: 200 });
       const ja = new Set((existentes || []).map(i => String(i.productPacking?.code || '')));
       for (const it of itens) {
         if (ja.has(String(it.codigo))) continue;
@@ -336,7 +314,7 @@ export async function criarPedidoLojinhaZen(pedido) {
         };
         if (it.frete > 0) corpo.otherValues = { freightValue: it.frete };
         if (emb.product?.fiscalProfileProduct?.id) corpo.fiscalProfileProduct = { id: emb.product.fiscalProfileProduct.id };
-        await zen('POST', '/sale/saleItem', corpo);
+        await erp.pedidosVenda.criarItem(corpo);
       }
       // Impostos "por fora" (ex.: IPI) que o Zen soma no total: desconto para o total ficar o valor da Lojinha
       try { resultado.descontoImpostos = await descontarImpostosPorFora(zenPedidoId,
@@ -346,16 +324,16 @@ export async function criarPedidoLojinhaZen(pedido) {
       if (venda.properties?.paymentMethods == null || semTag) {
         venda.properties = { ...(venda.properties || {}), paymentMethods: venda.properties?.paymentMethods ?? '0' };
         if (semTag) venda.tags = [venda.tags, transacao].filter(Boolean).join(',');
-        await zen('PUT', '/sale/sale', venda);
+        await erp.pedidosVenda.salvar(venda);
       }
-      await zen('POST', `/sale/saleOpPrepare/${zenPedidoId}`);
-      venda = await zen('GET', `/sale/sale/${zenPedidoId}`);
+      await erp.pedidosVenda.preparar(zenPedidoId);
+      venda = await erp.pedidosVenda.porId(zenPedidoId);
     }
 
     // 3. Aprovar
     if (venda.status === 'PREPARED') {
-      await zen('POST', `/sale/saleOpApproveUnconditionally/${zenPedidoId}`);
-      venda = await zen('GET', `/sale/sale/${zenPedidoId}`);
+      await erp.pedidosVenda.aprovar(zenPedidoId);
+      venda = await erp.pedidosVenda.porId(zenPedidoId);
     }
 
     // 4. Ordem de separação (perfil LOJINHA)
@@ -363,11 +341,11 @@ export async function criarPedidoLojinhaZen(pedido) {
       resultado.ordemSeparacaoId = venda.pickingOrder.id;
     } else if (venda.status === 'APPROVED') {
       const tag = new Date().toISOString().replace(/\D/g, '').substring(2, 14);
-      const ordem = await zen('POST', `/sale/saleOpPickingOrderCreate/${zenPedidoId}`, {
+      const ordem = await erp.pedidosVenda.gerarOrdemSeparacao(zenPedidoId, {
         pickingProfileId: CFG.pickingProfile,
         properties: { saleOpPickingOrderCreate_tag: tag },
       });
-      resultado.ordemSeparacaoId = ordem?.id || (await zen('GET', `/sale/sale/${zenPedidoId}`))?.pickingOrder?.id || null;
+      resultado.ordemSeparacaoId = ordem?.id || (await erp.pedidosVenda.porId(zenPedidoId))?.pickingOrder?.id || null;
     } else {
       throw new Error(`Pedido ${zenPedidoId} no Zen está com status ${venda.status} — não dá pra gerar a ordem de separação.`);
     }
@@ -391,15 +369,15 @@ export async function buscarVendaZen(numero) {
   const n = String(numero || '').trim();
   if (!/^\d{1,12}$/.test(n)) throw new Error('Informe o número do pedido de venda (só números).');
   let venda = null;
-  const porCodigo = await zen('GET', `/sale/sale?q=${q(`code=="${n}"`)}&max=2`).catch(() => null);
-  if (Array.isArray(porCodigo) && porCodigo.length === 1) venda = await zen('GET', `/sale/sale/${porCodigo[0].id}`);
+  const porCodigo = await erp.pedidosVenda.listar({ q: `code=="${n}"`, max: 2 }).catch(() => null);
+  if (Array.isArray(porCodigo) && porCodigo.length === 1) venda = await erp.pedidosVenda.porId(porCodigo[0].id);
   if (!venda) {
-    try { venda = await zen('GET', `/sale/sale/${n}`); }
+    try { venda = await erp.pedidosVenda.porId(n); }
     catch (e) { if (/→ 404/.test(e.message)) throw Object.assign(new Error(`Pedido de venda ${n} não encontrado no Zen.`), { status: 404 }); throw e; }
   }
   if (!venda?.id) throw Object.assign(new Error(`Pedido de venda ${n} não encontrado no Zen.`), { status: 404 });
   const pessoa = venda.person?.id ? await erp.cadastros.pessoa(venda.person.id).catch(() => venda.person) : venda.person;
-  const itens = await zen('GET', `/sale/saleItem?q=${q(`sale.id==${venda.id}`)}&max=200`) || [];
+  const itens = await erp.pedidosVenda.itens({ q: `sale.id==${venda.id}`, max: 200 }) || [];
   return { venda, pessoa, itens };
 }
 
@@ -409,21 +387,21 @@ export async function buscarVendaZen(numero) {
  * Pedido ainda em preparação não é mexido: precisa ser finalizado no Zen.
  */
 export async function vincularVendaZen(saleId) {
-  let venda = await zen('GET', `/sale/sale/${saleId}`);
+  let venda = await erp.pedidosVenda.porId(saleId);
   if (venda.pickingOrder?.id) return { ordemSeparacaoId: venda.pickingOrder.id, criouOrdem: false };
   if (venda.status === 'CANCELED') throw new Error(`O pedido ${saleId} está cancelado no Zen.`);
   if (venda.status === 'PREPARING') throw new Error(`O pedido ${saleId} ainda está em preparação no Zen — finalize a preparação lá e tente de novo.`);
   if (venda.status === 'PREPARED') {
-    await zen('POST', `/sale/saleOpApproveUnconditionally/${saleId}`);
-    venda = await zen('GET', `/sale/sale/${saleId}`);
+    await erp.pedidosVenda.aprovar(saleId);
+    venda = await erp.pedidosVenda.porId(saleId);
   }
   if (venda.status !== 'APPROVED') throw new Error(`O pedido ${saleId} no Zen está com status ${venda.status} e sem ordem de separação.`);
   const tag = new Date().toISOString().replace(/\D/g, '').substring(2, 14);
-  const ordem = await zen('POST', `/sale/saleOpPickingOrderCreate/${saleId}`, {
+  const ordem = await erp.pedidosVenda.gerarOrdemSeparacao(saleId, {
     pickingProfileId: CFG.pickingProfile,
     properties: { saleOpPickingOrderCreate_tag: tag },
   });
-  const id = ordem?.id || (await zen('GET', `/sale/sale/${saleId}`))?.pickingOrder?.id || null;
+  const id = ordem?.id || (await erp.pedidosVenda.porId(saleId))?.pickingOrder?.id || null;
   if (!id) throw new Error(`Ordem de separação do pedido ${saleId} não retornou ID.`);
   return { ordemSeparacaoId: id, criouOrdem: true };
 }

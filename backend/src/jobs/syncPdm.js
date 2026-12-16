@@ -20,7 +20,6 @@ import { MAQUINAS_LISTA } from './maquinasLista.js';
 const DA_LISTA_OFICIAL = new Set(MAQUINAS_LISTA.map((l) => l[0]));
 
 const PDM_URL = (process.env.PDM_SUPABASE_URL || 'https://tufbuyfwysowgkxsvjmh.supabase.co').replace(/\/$/, '');
-const ZEN_BASE_URL = 'https://api.zenerp.app.br';
 const ZEN_TENANT = 'boxer';
 const CAT_PECAS = 6;
 const CAT_MAQUINAS = 12;

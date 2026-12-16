@@ -135,3 +135,105 @@ export const romaneio = {
   /** GRAVA: gera a nota fiscal de saída do romaneio ({ fiscalProfileOperationId, invoiceSeriesId }). */
   gerarNota: (id, dados) => chamar('POST', `/material/outgoingListOpOutgoingInvoiceCreate/${id}`, dados),
 };
+
+// Pedido de venda (Orçamentos e Lojinha)
+const opVenda = (op) => (id, corpo) => chamar('POST', `/sale/${op}/${id}`, corpo);
+export const pedidosVenda = {
+  /** Um pedido de venda pelo id (erro "→ 404" se não existe mais). */
+  porId: (id) => chamar('GET', `/sale/sale/${id}`),
+  /** Lista pedidos (params: { q, max }). */
+  listar: (params) => chamar('GET', `/sale/sale${qs(params)}`),
+  /** GRAVA: cria o pedido de venda. */
+  criar: (corpo) => chamar('POST', '/sale/sale', corpo),
+  /** GRAVA: salva o pedido inteiro (PUT). */
+  salvar: (venda) => chamar('PUT', '/sale/sale', venda),
+  /** GRAVA: exclui o pedido. */
+  excluir: (id) => chamar('DELETE', `/sale/sale/${id}`),
+  /** Itens do pedido (params: { q: 'sale.id==X', max }). */
+  itens: (params) => chamar('GET', `/sale/saleItem${qs(params)}`),
+  /** Um item pelo id (completo, com impostos). */
+  item: (id) => chamar('GET', `/sale/saleItem/${id}`),
+  /** GRAVA: cria / salva / exclui item. */
+  criarItem: (corpo) => chamar('POST', '/sale/saleItem', corpo),
+  salvarItem: (corpo) => chamar('PUT', '/sale/saleItem', corpo),
+  excluirItem: (id) => chamar('DELETE', `/sale/saleItem/${id}`),
+  /** GRAVA: etapas do pedido no Zen. */
+  calcularImpostos: opVenda('saleOpTaxationCalc'),
+  preparar: opVenda('saleOpPrepare'),
+  desfazerPreparo: opVenda('saleOpPrepareRevert'),
+  aprovar: opVenda('saleOpApproveUnconditionally'),
+  desfazerAprovacao: opVenda('saleOpApproveRevert'),
+  /** GRAVA: gera a ordem de separação (corpo: { pickingProfileId, properties }). Devolve a ordem. */
+  gerarOrdemSeparacao: opVenda('saleOpPickingOrderCreate'),
+  /** GRAVA: desfaz a ordem de separação do pedido. */
+  desfazerOrdemSeparacao: (saleId, ordemId) => chamar('POST', `/sale/saleOpPickingOrderCreateRevert/${saleId}?pickingOrderId=${ordemId}`),
+};
+
+// Ordem de separação (pickingOrder) — leitura e voltar etapas (usado ao desfazer o pedido)
+const opOrdem = (op) => (id) => chamar('POST', `/material/${op}/${id}`);
+export const ordensSeparacao = {
+  porId: (id) => chamar('GET', `/material/pickingOrder/${id}`),
+  desfazerFimReserva: opOrdem('pickingOrderOpReservationFinishRevert'),
+  desfazerDistribuicao: opOrdem('pickingOrderOpDistributeRevert'),
+  desfazerAprovacao: opOrdem('pickingOrderOpApproveRevert'),
+  desfazerPreparo: opOrdem('pickingOrderOpPrepareRevert'),
+};
+
+// Reserva de estoque da ordem (reservation)
+const opReserva = (op) => (id) => chamar('POST', `/material/${op}/${id}`);
+export const reservas = {
+  porId: (id) => chamar('GET', `/material/reservation/${id}`),
+  /** GRAVA: iniciar / finalizar a reserva. */
+  iniciar: opReserva('reservationOpStart'),
+  finalizar: opReserva('reservationOpFinish'),
+  /** GRAVA: aloca uma linha de estoque na reserva. */
+  alocar: (reservaId, stockId, quantidade) => chamar('POST', `/material/reservationOpAllocateStock/${reservaId}?stockId=${stockId}&quantity=${quantidade}`),
+  /** GRAVA: voltar etapas da reserva (usado ao desfazer o pedido). */
+  desfazerFim: opReserva('reservationOpFinishRevert'),
+  desfazerInicio: opReserva('reservationOpStartRevert'),
+  desfazerAlocacaoAuto: opReserva('reservationOpAllocateAutoRevert'),
+  desfazerAlocacao: opReserva('reservationOpAllocateRevert'),
+  desalocarTudo: opReserva('reservationOpAllocateStockRevert'),
+  desfazerAprovacao: opReserva('reservationOpApproveRevert'),
+  desfazerPreparo: opReserva('reservationOpPrepareRevert'),
+};
+
+// Leituras do fluxo do pedido no mesmo cliente do pedido (sem tempo-limite próprio)
+estoque.linhasDoPedido = (params) => chamar('GET', `/material/stock${qs(params)}`);
+cadastros.produtos = (params) => chamar('GET', `/catalog/product/productPacking${qs(params)}`);
+cadastros.produto = (id) => chamar('GET', `/catalog/product/productPacking/${id}`);
+
+// Conteúdo do XML/PDF da NF-e (URL do arquivo ou /system/file/fileOpReadContent)
+async function conteudoArquivo(arq) {
+  if (arq?.url) {
+    try { const r = await fetch(arq.url); if (r.ok) return Buffer.from(await r.arrayBuffer()); } catch { /* tenta pelo Zen */ }
+  }
+  if (!arq?.id) return null;
+  const token = await getToken();
+  const resp = await fetch(`${ZEN_BASE_URL}/system/file/fileOpReadContent/${arq.id}`, {
+    method: 'POST', headers: { Authorization: `Bearer ${token}`, tenant: ZEN_TENANT },
+  });
+  if (!resp.ok) throw new Error(`ZenERP POST /system/file/fileOpReadContent → ${resp.status}`);
+  const tipo = resp.headers.get('content-type') || '';
+  const buf = Buffer.from(await resp.arrayBuffer());
+  if (/json/i.test(tipo)) {
+    // resposta em JSON: conteúdo em base64 (ou texto)
+    let j = null; try { j = JSON.parse(buf.toString('utf8')); } catch { return buf; }
+    const v = typeof j === 'string' ? j : (j?.content ?? j?.data ?? j?.base64 ?? j?.value ?? null);
+    if (typeof v !== 'string') return null;
+    return /^[A-Za-z0-9+/=\s]+$/.test(v) && v.length > 100 ? Buffer.from(v, 'base64') : Buffer.from(v, 'utf8');
+  }
+  return buf;
+}
+notasSaida.conteudoArquivo = conteudoArquivo;
+
+// Diagnóstico (só leitura, caminho cru da API do Zen)
+export const diagnostico = {
+  ler: (caminho) => chamar('GET', caminho),
+  // resposta crua (status + texto), para as rotas de diagnóstico
+  async bruto(caminho) {
+    const token = await getToken();
+    const r = await fetch(`${ZEN_BASE_URL}${caminho}`, { headers: { Authorization: `Bearer ${token}`, tenant: ZEN_TENANT } });
+    return { status: r.status, ok: r.ok, texto: await r.text() };
+  },
+};

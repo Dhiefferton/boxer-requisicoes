@@ -16,6 +16,7 @@
 
 import { query } from '../config/db.js';
 import { getToken } from '../integrations/erpZen.js';
+import * as erp from '../erp/index.js';
 import { buscaEstoque, stockPorFiltro, ENDERECO_MAQ_ID } from '../jobs/syncErpEstoque.js';
 import { CURVAS_ABC } from '../jobs/curvasAbc.js';
 import { temBotao } from '../middlewares/telas.js';
@@ -137,11 +138,7 @@ export async function estoqueMarketplace() {
   }));
 }
 async function stockPorFiltroPagina(token, filtro, first, max) {
-  const r = await fetch(`https://api.zenerp.app.br/material/stock?q=${encodeURIComponent(filtro)}&first=${first}&max=${max}`, {
-    headers: { accept: 'application/json', Authorization: `Bearer ${token}`, tenant: 'boxer' },
-  });
-  if (!r.ok) throw new Error(`ZenERP respondeu ${r.status}`);
-  const j = await r.json();
+  const j = await erp.estoque.linhas({ q: filtro, first, max }); // camada única do ERP
   return Array.isArray(j) ? j : [];
 }
 
