@@ -33,9 +33,23 @@ async function lerResposta(r) {
   try { return JSON.parse(texto); } catch { return texto; }
 }
 
+// Texto do erro: o gateway pode mandar { error: { code, message } }, { statusMessage }, string... (nunca "[object Object]")
+function textoErro(corpo) {
+  if (corpo == null) return '(sem corpo)';
+  if (typeof corpo === 'string') return corpo.slice(0, 400);
+  const partes = [];
+  const visitar = (v) => {
+    if (v == null) return;
+    if (typeof v === 'string' || typeof v === 'number') { partes.push(String(v)); return; }
+    if (typeof v === 'object') for (const k of ['code', 'codigo', 'error_description', 'statusMessage', 'message', 'mensagem', 'error', 'detail', 'details']) if (k in v) visitar(v[k]);
+  };
+  visitar(corpo);
+  const txt = [...new Set(partes)].join(' - ');
+  return (txt || JSON.stringify(corpo)).slice(0, 400);
+}
+
 function erroSankhya(etapa, status, corpo) {
-  const msg = typeof corpo === 'string' ? corpo.slice(0, 300)
-    : (corpo?.error_description || corpo?.statusMessage || corpo?.message || corpo?.error || JSON.stringify(corpo).slice(0, 300));
+  const msg = textoErro(corpo);
   const e = new Error(`Sankhya (${etapa}) respondeu ${status}: ${msg}`);
   e.status = status; e.corpo = corpo;
   return e;
@@ -112,8 +126,12 @@ export async function testarConexaoSankhya() {
   };
   const autenticou = await etapa('Autenticação (token)', async () => { await obterToken(true); return { detalhe: 'token recebido' }; });
   if (autenticou) {
-    await etapa('Empresas (GET /v1/empresas)', async () => resumo(await sankhyaGet('/v1/empresas')));
-    await etapa('Locais de estoque (GET /v1/estoque/locais)', async () => resumo(await sankhyaGet('/v1/estoque/locais')));
+    await etapa('Empresas (GET /v1/empresas)', async () => resumo(await sankhyaGet('/v1/empresas', { page: 0 })));
+    await etapa('Locais de estoque (GET /v1/estoque/locais)', async () => resumo(await sankhyaGet('/v1/estoque/locais', { page: 0 })));
+    // Mesmo dado pelo serviço do gateway (mge/CRUDServiceProvider.loadRecords): mostra se o caminho dos serviços funciona
+    await etapa('Empresas pelo serviço (mge CRUDServiceProvider.loadRecords)', async () => resumo(await sankhyaServico('mge', 'CRUDServiceProvider.loadRecords', {
+      dataSet: { rootEntity: 'Empresa', includePresentationFields: 'N', offsetPage: '0', entity: { fieldset: { list: 'CODEMP,NOMEFANTASIA' } } },
+    })));
   }
   saida.ok = saida.etapas.length > 0 && saida.etapas.every(e => e.ok);
   return saida;
