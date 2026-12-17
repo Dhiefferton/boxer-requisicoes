@@ -1,0 +1,120 @@
+// ============================================================
+// integrations/sankhyaGateway.js — cliente da API do Sankhya (Gateway), etapa E2 da troca do Zen
+// ============================================================
+// Autenticação OAuth 2.0 (client credentials) + cabeçalho X-Token:
+//   POST {SANKHYA_BASE_URL}/authenticate  (form: client_id, client_secret, grant_type=client_credentials)
+//   -> { access_token, expires_in }  — guardado em memória até 1 min antes de vencer.
+// Chamadas:
+//   REST:     GET {base}/v1/...                       (Authorization: Bearer)
+//   Serviços: POST {base}/gateway/v1/{mge|mgecom}/service.sbr?serviceName=X&outputType=json
+//             corpo { serviceName, requestBody }      -> { status: "1", responseBody } ("0" = erro)
+// Variáveis na Vercel (o Dhiefferton cadastra): SANKHYA_BASE_URL, SANKHYA_CLIENT_ID,
+// SANKHYA_CLIENT_SECRET, SANKHYA_X_TOKEN. Nada aqui grava no Sankhya por enquanto.
+// ============================================================
+const TIMEOUT_MS = 20000;
+let tokenCache = null; // { token, vence }
+
+export function sankhyaConfigurado() {
+  const faltam = ['SANKHYA_BASE_URL', 'SANKHYA_CLIENT_ID', 'SANKHYA_CLIENT_SECRET', 'SANKHYA_X_TOKEN'].filter(k => !process.env[k]);
+  return { ok: faltam.length === 0, faltam };
+}
+const base = () => String(process.env.SANKHYA_BASE_URL || '').replace(/\/+$/, '');
+
+async function comTempo(url, opcoes, ms = TIMEOUT_MS) {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), ms);
+  try { return await fetch(url, { ...opcoes, signal: ctrl.signal }); }
+  catch (e) { throw new Error(e.name === 'AbortError' ? `Sankhya não respondeu em ${ms / 1000} s` : `Sankhya: ${e.message}`); }
+  finally { clearTimeout(t); }
+}
+
+async function lerResposta(r) {
+  const texto = await r.text();
+  try { return JSON.parse(texto); } catch { return texto; }
+}
+
+function erroSankhya(etapa, status, corpo) {
+  const msg = typeof corpo === 'string' ? corpo.slice(0, 300)
+    : (corpo?.error_description || corpo?.statusMessage || corpo?.message || corpo?.error || JSON.stringify(corpo).slice(0, 300));
+  const e = new Error(`Sankhya (${etapa}) respondeu ${status}: ${msg}`);
+  e.status = status; e.corpo = corpo;
+  return e;
+}
+
+export async function obterToken(forcar = false) {
+  const cfg = sankhyaConfigurado();
+  if (!cfg.ok) throw new Error(`Sankhya não configurado na Vercel (faltam: ${cfg.faltam.join(', ')})`);
+  if (!forcar && tokenCache && Date.now() < tokenCache.vence) return tokenCache.token;
+  const corpo = new URLSearchParams({
+    client_id: process.env.SANKHYA_CLIENT_ID,
+    client_secret: process.env.SANKHYA_CLIENT_SECRET,
+    grant_type: 'client_credentials',
+  });
+  const r = await comTempo(`${base()}/authenticate`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json', 'X-Token': process.env.SANKHYA_X_TOKEN },
+    body: corpo.toString(),
+  });
+  const dados = await lerResposta(r);
+  if (!r.ok || !dados?.access_token) throw erroSankhya('autenticação', r.status, dados);
+  const vida = Math.max(60, Number(dados.expires_in) || 300);
+  tokenCache = { token: dados.access_token, vence: Date.now() + (vida - 60) * 1000 };
+  return tokenCache.token;
+}
+
+async function comToken(fazer) {
+  let token = await obterToken();
+  let r = await fazer(token);
+  if (r.status === 401) { token = await obterToken(true); r = await fazer(token); } // token vencido: renova 1 vez
+  return r;
+}
+
+/** GET na API REST (ex.: '/v1/empresas', { page: 0 }) */
+export async function sankhyaGet(caminho, params = {}) {
+  const qs = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined && v !== null)).toString();
+  const url = `${base()}${caminho}${qs ? `?${qs}` : ''}`;
+  const r = await comToken((token) => comTempo(url, { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' } }));
+  const dados = await lerResposta(r);
+  if (!r.ok) throw erroSankhya(`GET ${caminho}`, r.status, dados);
+  return dados;
+}
+
+/** Serviço do Gateway (modulo 'mge' = cadastros, 'mgecom' = movimentos) */
+export async function sankhyaServico(modulo, serviceName, requestBody = {}) {
+  const url = `${base()}/gateway/v1/${modulo}/service.sbr?serviceName=${encodeURIComponent(serviceName)}&outputType=json`;
+  const r = await comToken((token) => comTempo(url, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ serviceName, requestBody }),
+  }));
+  const dados = await lerResposta(r);
+  if (!r.ok || (dados && typeof dados === 'object' && String(dados.status) === '0')) throw erroSankhya(serviceName, r.status, dados);
+  return dados?.responseBody ?? dados;
+}
+
+// Resumo curto de uma resposta (lista ou objeto) para a tela de teste
+function resumo(dados) {
+  const lista = Array.isArray(dados) ? dados
+    : (Object.values(dados || {}).find(v => Array.isArray(v)) || null);
+  if (lista) return { total_na_pagina: lista.length, exemplo: lista.slice(0, 3) };
+  return { resposta: typeof dados === 'string' ? dados.slice(0, 500) : dados };
+}
+
+/** Teste de conexão: autentica e LÊ empresas e locais de estoque (nada é gravado) */
+export async function testarConexaoSankhya() {
+  const cfg = sankhyaConfigurado();
+  const saida = { configurado: cfg.ok, faltam: cfg.faltam, base: base() || null, etapas: [] };
+  if (!cfg.ok) return saida;
+  const etapa = async (nome, fn) => {
+    const t0 = Date.now();
+    try { const r = await fn(); saida.etapas.push({ nome, ok: true, ms: Date.now() - t0, ...r }); return true; }
+    catch (e) { saida.etapas.push({ nome, ok: false, ms: Date.now() - t0, erro: e.message }); return false; }
+  };
+  const autenticou = await etapa('Autenticação (token)', async () => { await obterToken(true); return { detalhe: 'token recebido' }; });
+  if (autenticou) {
+    await etapa('Empresas (GET /v1/empresas)', async () => resumo(await sankhyaGet('/v1/empresas')));
+    await etapa('Locais de estoque (GET /v1/estoque/locais)', async () => resumo(await sankhyaGet('/v1/estoque/locais')));
+  }
+  saida.ok = saida.etapas.length > 0 && saida.etapas.every(e => e.ok);
+  return saida;
+}

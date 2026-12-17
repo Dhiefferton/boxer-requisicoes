@@ -67,6 +67,7 @@ import {
   excluirChave as excluirChaveApi, acessosDaChave,
 } from '../controllers/apiPublicaController.js';
 import { autenticar, exigirPerfil, exigirAdminOuSetor } from '../middlewares/auth.js';
+import { testarConexaoSankhya } from '../integrations/sankhyaGateway.js';
 import {
   lerPainel, editarPainel, eu as euPainel, listarMeta as metaPainel, salvarMeta as salvarMetaPainel,
   lerBlocos as blocosPainel, apagarBlocos as apagarBlocosPainel, gravarBlocos as gravarBlocosPainel,
@@ -443,6 +444,11 @@ router.post('/logistica-cif/quadro-config',       ...cif, exigirPerfil('admin'),
 router.post('/logistica-cif/quadro-config/campos/:id/opcoes', ...cif, adicionarOpcaoCif);
 
 // ── Integrações: chaves da API pública (só admin)
+// Sankhya (E2): teste de conexão — só admin, só leitura (autentica e lê empresas e locais de estoque)
+router.get('/sankhya/testar', autenticar, exigirPerfil('admin'), async (req, res, next) => {
+  try { res.json(await testarConexaoSankhya()); } catch (err) { next(err); }
+});
+
 const soAdminReal = (req, res, next) => (req.usuario?.perfil === 'admin' ? next() : res.status(403).json({ erro: 'Só o administrador gerencia as chaves da API.' }));
 const apiAdmin = [autenticar, soAdminReal];
 router.get('/integracoes/opcoes',            ...apiAdmin, opcoesIntegracao);

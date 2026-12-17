@@ -12,6 +12,15 @@
 // ============================================================
 export const NOVIDADES = [
   {
+    chave: '2026-12-17-sankhya-testar-conexao',
+    tipo: 'novidade',
+    tela: 'telas',
+    titulo: 'Homologação: botão "Testar conexão Sankhya"',
+    texto: 'O sistema já fala com a API do Sankhya (Gateway). Na faixa laranja da homologação tem o botão "Testar conexão Sankhya": ele pega o token e só LÊ as empresas e os locais de estoque do Sankhya, sem gravar nada, e mostra o resultado de cada etapa.',
+    como_usar: 'Entre na homologação (Sankhya) › "Testar conexão Sankhya". Verde = conectado; vermelho mostra o motivo (chave, token ou permissão). As chaves ficam na Vercel: SANKHYA_BASE_URL, SANKHYA_CLIENT_ID, SANKHYA_CLIENT_SECRET e SANKHYA_X_TOKEN.',
+    link: null,
+  },
+  {
     chave: '2026-12-15-orcamentos-filtro-aprovacao',
     tipo: 'novidade',
     tela: 'orcamentos',
