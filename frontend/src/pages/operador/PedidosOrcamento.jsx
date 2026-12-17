@@ -244,8 +244,8 @@ export default function PedidosOrcamento() {
       ) : (
         <div className="flex gap-3 sm:gap-4 overflow-x-auto pb-2 snap-x snap-mandatory sm:snap-none scroll-px-3 -mx-3 px-3 sm:mx-0 sm:px-0 xl:flex-1 xl:min-h-0 [&::-webkit-scrollbar]:h-3 [&::-webkit-scrollbar-track]:bg-[var(--c-superficie)] [&::-webkit-scrollbar-track]:rounded-full [&::-webkit-scrollbar-thumb]:bg-[var(--c-suave)] [&::-webkit-scrollbar-thumb]:rounded-full">
           {COLUNAS.map(({ status, titulo, cor, badge, arquivada, admin, hex }) => {
-            const itens = pedidos.filter(p => p.status === status && combinaBusca(p, busca) && combinaAprovacao(p, filtroAprovacao));
-            const filtrando = !!busca || !!filtroAprovacao;
+            const itens = pedidos.filter(p => p.status === status && (p.id === cardDaUrl || (combinaBusca(p, busca) && combinaAprovacao(p, filtroAprovacao))));
+            const filtrando = !!busca || !!filtroAprovacao || itens.some(p => p.id === cardDaUrl);
             // Requisitar Peças fica sempre visível (é onde o card entra para criar o pedido no Zen)
             if (ocultarVazias && !itens.length) return null;
             return (
