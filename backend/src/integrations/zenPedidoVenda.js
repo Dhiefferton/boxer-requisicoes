@@ -844,7 +844,11 @@ export async function converterSemCustoZen(pedido, observacaoCard) {
   if (!saleId) throw new Error('Pedido sem pedido de venda no Zen.');
   let venda = await erp.pedidosVenda.porId(saleId);
   if (venda.status === 'CANCELED') throw new Error(`Pedido ${saleId} está cancelado no Zen.`);
-  const obsNova = observacaoSemCusto(venda.properties?.comments, observacaoCard);
+  // 18/12/2026: toda baixa sem custo sai em nome da TEKWELD; o cliente do card fica registrado na observação
+  const clienteOriginal = Number(venda.person?.id) !== CFG.pessoaTekweld
+    ? (venda.person?.name || venda.person?.fantasyName || pedido.cliente_nome || '')
+    : (pedido.cliente_nome || '');
+  const obsNova = observacaoSemCusto(venda.properties?.comments, [observacaoCard, clienteOriginal ? `Cliente: ${clienteOriginal}` : ''].filter(Boolean).join(' - '));
   const passos = [];
 
   // Romaneio e nota atuais
@@ -852,8 +856,8 @@ export async function converterSemCustoZen(pedido, observacaoCard) {
   const romaneioId = ordemAtual?.outgoingList?.id || null;
   let notaAtual = romaneioId ? await notaDoRomaneio(romaneioId) : null;
 
-  // Já convertido? (pedido de baixa + nota de baixa) → só confere a observação
-  const jaBaixa = Number(venda.fiscalProfileOperation?.id) === CFG.fiscalOpBaixa;
+  // Já convertido? (pedido de baixa em nome da Tekweld + nota de baixa) → só confere
+  const jaBaixa = Number(venda.fiscalProfileOperation?.id) === CFG.fiscalOpBaixa && Number(venda.person?.id) === CFG.pessoaTekweld;
   if (jaBaixa && notaAtual && Number(notaAtual.fiscalProfileOperation?.id) === CFG.fiscalOpBaixa) {
     return { jaConvertido: true, zenPedidoId: saleId, ordemSeparacaoId: venda.pickingOrder?.id || null, notaId: notaAtual.id, passos };
   }
@@ -874,7 +878,8 @@ export async function converterSemCustoZen(pedido, observacaoCard) {
   venda = reaberto.venda;
   if (reaberto.ordemCancelada) passos.push(`ordem ${reaberto.ordemCancelada} desfeita`);
 
-  // 3. Baixa de estoque + observação
+  // 3. Baixa de estoque em nome da Tekweld + observação
+  venda.person = { id: CFG.pessoaTekweld };
   venda.fiscalProfileOperation = { id: CFG.fiscalOpBaixa };
   venda.properties = { ...(venda.properties || {}), comments: obsNova };
   await erp.pedidosVenda.salvar(venda);
@@ -890,7 +895,10 @@ export async function converterSemCustoZen(pedido, observacaoCard) {
   if (Number(venda.fiscalProfileOperation?.id) !== CFG.fiscalOpBaixa) {
     throw new Error(`O Zen não gravou a operação de baixa de estoque no pedido ${saleId} (ficou ${venda.fiscalProfileOperation?.id || '?'}).`);
   }
-  passos.push('pedido trocado para baixa de estoque (CFOP 5.927) com a observação');
+  if (Number(venda.person?.id) !== CFG.pessoaTekweld) {
+    throw new Error(`O Zen não trocou o cliente do pedido ${saleId} para a Tekweld (ficou ${venda.person?.name || venda.person?.id || '?'}).`);
+  }
+  passos.push('pedido trocado para baixa de estoque em nome da TEKWELD (CFOP 5.927) com a observação');
 
   // 4. Prepara, aprova, gera a ordem nova e refaz a separação
   const codigos = itens.map(it => ({ codigo: String(it.productPacking?.code || ''), quantidade: Number(it.quantity) || 0 }))
