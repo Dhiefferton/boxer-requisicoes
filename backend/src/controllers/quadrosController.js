@@ -559,7 +559,7 @@ async function recuperarDoQuadro(qid, fim) {
 const ultimaLeituraDev = new Map();
 const fmtData = (d) => (d ? String(d).slice(0, 10).split('-').reverse().join('/') : null);
 const STATUS_DEV = { pendente: 'Pendente (não aberta no WMS)', em_andamento: 'Em andamento no WMS', concluida: 'Concluída no WMS' };
-export async function sincronizarDevolucoesWms(qid, { forcar = false, timeoutMs = 8000 } = {}) {
+export async function sincronizarDevolucoesWms(qid, { forcar = false, timeoutMs = 5000 } = {}) {
   const agora = Date.now();
   if (!forcar && agora - (ultimaLeituraDev.get(qid) || 0) < 3 * 60 * 1000) return { pulado: true };
   ultimaLeituraDev.set(qid, agora);
@@ -567,7 +567,7 @@ export async function sincronizarDevolucoesWms(qid, { forcar = false, timeoutMs 
   const segredo = process.env.FROTAS_API_SECRET;
   if (!base || !segredo) return { erro: 'BOXER_WMS_API_URL / FROTAS_API_SECRET não configurados' };
   await garantirCopia();
-  const r = await fetch(`${base}/operacoes/devolucoes?max=300`, { headers: { Authorization: `Bearer ${segredo}` }, signal: AbortSignal.timeout(timeoutMs) });
+  const r = await fetch(`${base}/operacoes/devolucoes?destino=estoque_devolucao`, { headers: { Authorization: `Bearer ${segredo}` }, signal: AbortSignal.timeout(timeoutMs) });
   const j = await r.json().catch(() => null);
   if (!r.ok) throw new Error(j?.erro || `O WMS respondeu ${r.status}`);
   // 18/12/2026 (correção do Dhiefferton): só notas já recebidas (concluídas) e com a tag "Estoque devolução";

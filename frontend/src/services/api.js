@@ -317,7 +317,7 @@ export const telasService = {
 };
 /** Serviço de um quadro criado pelo admin (mesmo formato dos serviços da Lojinha/CIF). */
 export const quadroService = (qid) => ({
-  cards:        ()              => api.get(`/quadros/${qid}/cards`),
+  cards:        ()              => api.get(`/quadros/${qid}/cards`, { timeout: 25000 }),
   criar:        (dados)         => api.post(`/quadros/${qid}/cards`, dados),
   mover:        (id, status)    => api.post(`/quadros/${qid}/cards/${id}/mover`, { status }),
   encaminhar:   (id)            => api.post(`/quadros/${qid}/cards/${id}/encaminhar`, {}, { timeout: 60000 }),
