@@ -124,6 +124,10 @@ export const notasSaida = {
   documentosNfe: (params) => chamar('GET', `/fiscal/br/dfeNfeProcOut${qs(params)}`),
   /** Um documento da NF-e pelo id (traz file = XML, fileDanfe = PDF). */
   documentoNfe: (id) => chamar('GET', `/fiscal/br/dfeNfeProcOut/${id}`),
+  /** Uma nota de saída pelo id. */
+  porId: (id) => chamar('GET', `/fiscal/outgoingInvoice/${id}`),
+  /** GRAVA: salva a nota de saída (PUT com o objeto inteiro; ex.: properties.comments). */
+  salvar: (nota) => chamar('PUT', '/fiscal/outgoingInvoice', nota),
 };
 
 // Romaneio de saída (outgoingList)
@@ -134,6 +138,8 @@ export const romaneio = {
   embalar: (id) => chamar('POST', `/material/outgoingListOpPacked/${id}`),
   /** GRAVA: gera a nota fiscal de saída do romaneio ({ fiscalProfileOperationId, invoiceSeriesId }). */
   gerarNota: (id, dados) => chamar('POST', `/material/outgoingListOpOutgoingInvoiceCreate/${id}`, dados),
+  /** GRAVA: desfaz a criação da nota do romaneio (nota ainda em preparação; romaneio volta para PACKED). */
+  desfazerNota: (id) => chamar('POST', `/material/outgoingListOpOutgoingInvoiceCreateRevert/${id}`, {}),
 };
 
 // Pedido de venda (Orçamentos e Lojinha)

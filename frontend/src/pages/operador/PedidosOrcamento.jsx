@@ -502,6 +502,37 @@ export function CardPedido({ pedido, abrirAoCarregar = false, onAtualizar, podeE
     finally { setDandoDesconto(false); }
   }
 
+  // Orçamento sem custo (18/12/2026): "Orçamento sem custo?" = Sim → pedido vira baixa de estoque no Zen. Todos podem usar.
+  const semAcentoTxt = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const valorDoCampoCard = (c) => {
+    const id = c.pipefy_campo || `bx_${c.id}`;
+    const ed = pedido.campos_editados || {};
+    const v = id in ed ? ed[id] : (Array.isArray(pedido.pipefy_campos) ? pedido.pipefy_campos : []).find(x => x?.id === id)?.valor;
+    return valorLista(v);
+  };
+  const campoSemCusto = (CONFIG_ORCAMENTO.campos || []).find(c => /sem custo/.test(semAcentoTxt(c.rotulo)));
+  const semCustoSim = !!campoSemCusto && valorDoCampoCard(campoSemCusto).some(v => /^sim\b/i.test(String(v)));
+  const [convertendoSemCusto, setConvertendoSemCusto] = useState(false);
+  async function converterSemCusto() {
+    if (!confirm(
+      `Trocar o pedido #${pedido.zen_pedido_id} do Zen para BAIXA DE ESTOQUE (orçamento sem custo)?\n\n` +
+      'O sistema desfaz a nota em preparação e a ordem de separação, troca a operação do pedido para Baixa de Estoque ' +
+      '(CFOP 5.927), coloca a observação do card na observação do pedido e finaliza de novo: prepara, aprova, gera a ordem, ' +
+      'aloca as mesmas peças e gera a nota nova como baixa. O card continua na mesma coluna.'
+    )) return;
+    setConvertendoSemCusto(true);
+    try {
+      const { data } = await pedidosOrcamentoService.semCustoZen(pedido.id);
+      alert(data.ja_convertido
+        ? `O pedido já estava como baixa de estoque no Zen (nota #${data.zen_nota_id || '—'}).`
+        : `Pronto! Pedido #${pedido.zen_pedido_id} trocado para baixa de estoque.\n\n${(data.passos || []).join('\n')}`
+          + (data.separacao?.faltas?.length ? `\n\nAtenção, faltou alocar: ${data.separacao.faltas.join(', ')} — complete no WMS.` : '')
+          + (data.aviso ? `\n\nAtenção: ${data.aviso}.` : ''));
+      onAtualizar();
+    } catch (err) { alert(err.response?.data?.erro || 'Erro ao trocar o pedido para baixa de estoque no Zen.'); onAtualizar(); }
+    finally { setConvertendoSemCusto(false); }
+  }
+
   // Ordem nova sem separação no Zen (08/12/2026): aloca as peças do pedido e finaliza a reserva
   const [finalizandoSep, setFinalizandoSep] = useState(false);
   async function finalizarSeparacao() {
@@ -726,6 +757,10 @@ export function CardPedido({ pedido, abrirAoCarregar = false, onAtualizar, podeE
   if (podeDesconto) { // todos os colaboradores
     acoesZen.push({ id: 'desconto', onClick: darDesconto, ocupado: dandoDesconto, alerta: false,
       texto: Number(pedido.desconto_total) > 0 ? `Desconto no Zen (${brl(pedido.desconto_total)})` : 'Desconto no Zen', textoOcupado: 'Gravando desconto no Zen…' });
+  }
+  if (semCustoSim && pedido.zen_pedido_id && !espelho) { // todos os colaboradores
+    acoesZen.push({ id: 'sem_custo', onClick: converterSemCusto, ocupado: convertendoSemCusto, alerta: !pedido.sem_custo_zen_em,
+      texto: pedido.sem_custo_zen_em ? 'Sem custo: baixa de estoque (feito)' : 'Sem custo: trocar para baixa de estoque', textoOcupado: 'Trocando no Zen…' });
   }
   if (podeAdicionar) { // todos os colaboradores
     acoesZen.push({ id: 'adicionar', onClick: adicionarPecas, ocupado: adicionando, alerta: true,

@@ -12,6 +12,15 @@
 // ============================================================
 export const NOVIDADES = [
   {
+    chave: '2026-12-18-orcamento-sem-custo-baixa',
+    tipo: 'novidade',
+    tela: 'orcamentos',
+    titulo: 'Orçamento sem custo vira baixa de estoque no Zen',
+    texto: 'Quando o campo "Orçamento sem custo?" está como Sim, o card ganha a etiqueta verde "Orçamento sem custo" e o botão "Sem custo: trocar para baixa de estoque". O botão troca o pedido de venda no Zen para Baixa de Estoque (CFOP 5.927), coloca a observação do card na observação do pedido e finaliza de novo: ordem de separação nova, as mesmas peças alocadas e a nota nova já como baixa.',
+    como_usar: 'Pedidos de Orçamento › abra o card › marque "Orçamento sem custo?" = Sim, preencha a Observação e salve › clique em "Sem custo: trocar para baixa de estoque" (lado direito). Todos podem usar. A nota precisa estar ainda em preparação no Zen.',
+    link: '/pedidos-orcamento',
+  },
+  {
     chave: '2026-12-17-sankhya-testar-conexao',
     tipo: 'novidade',
     tela: 'telas',

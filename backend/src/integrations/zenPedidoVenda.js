@@ -814,6 +814,113 @@ export async function aplicarDescontoPedidoZen(pedido, valor) {
     itens: finais.map((it, i) => ({ codigo: it.productPacking?.code, base: baseDoItem(it), desconto: r2(it.discountValue), alvo: alvos[itens.findIndex(x => x.id === it.id)] ?? null })) };
 }
 
+// ============================================================
+// Orçamento sem custo → pedido de BAIXA DE ESTOQUE (18/12/2026, pedido do Dhiefferton)
+// ============================================================
+//   Botão do card (todos podem usar), quando "Orçamento sem custo?" = Sim:
+//   1. Nota ainda em preparação: desfaz a criação da nota no romaneio (nota emitida/autorizada = para).
+//   2. Reabre o pedido (desfaz a ordem guardando o que estava separado) → PREPARING.
+//   3. Troca a operação para BaixaEstoque (fiscalOpBaixa) e o CFOP das peças para 5.927 (cfopBaixa);
+//      grava na observação do pedido "ORÇAMENTO SEM CUSTO" + a observação do card.
+//   4. Prepara, aprova, gera a ordem nova e refaz a separação (mesmas linhas), e gera a nota de novo
+//      (já como baixa: a operação vem do pedido) com a mesma observação.
+//   Idempotente: pedido que já é baixa e já tem nota de baixa só é conferido.
+const MARCA_SEM_CUSTO = 'ORÇAMENTO SEM CUSTO';
+
+function observacaoSemCusto(atual, observacaoCard) {
+  const linhas = String(atual || '').split('\n').map(l => l.trimEnd()).filter(l => l && !l.startsWith(MARCA_SEM_CUSTO));
+  const extra = String(observacaoCard || '').trim();
+  return [`${MARCA_SEM_CUSTO}${extra ? ` - ${extra}` : ''}`, ...linhas].join('\n');
+}
+
+async function notaDoRomaneio(romaneioId) {
+  const notas = ((await erp.notasSaida.listar({ q: `outgoingList.id==${romaneioId}`, max: 10 })) || []).filter(n => n.status !== 'CANCELED');
+  notas.sort((a, b) => b.id - a.id);
+  return notas[0] || null;
+}
+
+export async function converterSemCustoZen(pedido, observacaoCard) {
+  const saleId = pedido.zen_pedido_id;
+  if (!saleId) throw new Error('Pedido sem pedido de venda no Zen.');
+  let venda = await erp.pedidosVenda.porId(saleId);
+  if (venda.status === 'CANCELED') throw new Error(`Pedido ${saleId} está cancelado no Zen.`);
+  const obsNova = observacaoSemCusto(venda.properties?.comments, observacaoCard);
+  const passos = [];
+
+  // Romaneio e nota atuais
+  const ordemAtual = venda.pickingOrder?.id ? await erp.ordensSeparacao.porId(venda.pickingOrder.id) : null;
+  const romaneioId = ordemAtual?.outgoingList?.id || null;
+  let notaAtual = romaneioId ? await notaDoRomaneio(romaneioId) : null;
+
+  // Já convertido? (pedido de baixa + nota de baixa) → só confere a observação
+  const jaBaixa = Number(venda.fiscalProfileOperation?.id) === CFG.fiscalOpBaixa;
+  if (jaBaixa && notaAtual && Number(notaAtual.fiscalProfileOperation?.id) === CFG.fiscalOpBaixa) {
+    return { jaConvertido: true, zenPedidoId: saleId, ordemSeparacaoId: venda.pickingOrder?.id || null, notaId: notaAtual.id, passos };
+  }
+
+  // 1. Nota existente: só dá para desfazer em preparação
+  if (notaAtual) {
+    if (notaAtual.status !== 'PREPARING') {
+      throw new Error(`A nota ${notaAtual.number || notaAtual.id} já está ${notaAtual.status} no Zen (não está mais em preparação) — cancele/devolva a nota no Zen antes.`);
+    }
+    await erp.romaneio.desfazerNota(romaneioId);
+    notaAtual = await notaDoRomaneio(romaneioId);
+    if (notaAtual) throw new Error(`O Zen não desfez a nota ${notaAtual.id} do romaneio ${romaneioId}.`);
+    passos.push(`nota em preparação desfeita (romaneio ${romaneioId})`);
+  }
+
+  // 2. Reabre o pedido (guarda o que estava separado)
+  const reaberto = await reabrirPedidoZen(saleId, venda);
+  venda = reaberto.venda;
+  if (reaberto.ordemCancelada) passos.push(`ordem ${reaberto.ordemCancelada} desfeita`);
+
+  // 3. Baixa de estoque + observação
+  venda.fiscalProfileOperation = { id: CFG.fiscalOpBaixa };
+  venda.properties = { ...(venda.properties || {}), comments: obsNova };
+  await erp.pedidosVenda.salvar(venda);
+  const itens = await itensDoPedido(saleId);
+  for (const it of itens) {
+    if (Number(it.taxationOperation?.id) === CFG.cfopBaixa) continue;
+    const corpo = { ...it, taxationOperation: { id: CFG.cfopBaixa } };
+    for (const k of ['discountValue', 'productValue', 'operationValue', 'insideTaxValue', 'outsideTaxValue', 'totalValue', 'effectiveValue']) delete corpo[k];
+    await erp.pedidosVenda.salvarItem(corpo);
+  }
+  await erp.pedidosVenda.calcularImpostos(saleId).catch(() => {});
+  venda = await erp.pedidosVenda.porId(saleId);
+  if (Number(venda.fiscalProfileOperation?.id) !== CFG.fiscalOpBaixa) {
+    throw new Error(`O Zen não gravou a operação de baixa de estoque no pedido ${saleId} (ficou ${venda.fiscalProfileOperation?.id || '?'}).`);
+  }
+  passos.push('pedido trocado para baixa de estoque (CFOP 5.927) com a observação');
+
+  // 4. Prepara, aprova, gera a ordem nova e refaz a separação
+  const codigos = itens.map(it => ({ codigo: String(it.productPacking?.code || ''), quantidade: Number(it.quantity) || 0 }))
+    .filter(i => i.codigo && i.quantidade > 0);
+  const fechado = await fecharPedidoZen({ ...pedido, zen_pedido_id: saleId, itens: codigos }, reaberto.antes);
+  passos.push(`ordem nova ${fechado.ordemSeparacaoId || '—'}`);
+
+  // 5. Nota de novo (só se a separação voltou a ficar finalizada)
+  let notaId = null, romaneioNovo = null, avisoNota = null;
+  const separacaoOk = !reaberto.antes?.separada || (fechado.refeito && !fechado.refeito.erro && fechado.refeito.finalizada && !(fechado.refeito.faltas || []).length);
+  if (reaberto.antes?.separada && separacaoOk && fechado.ordemSeparacaoId) {
+    try {
+      const r = await finalizarRomaneioZen({ ...pedido, zen_pedido_id: saleId, zen_ordem_separacao_id: fechado.ordemSeparacaoId });
+      notaId = r.notaId; romaneioNovo = r.romaneioId;
+      try {
+        const nota = await erp.notasSaida.porId(notaId);
+        if (nota && String(nota.properties?.comments || '') !== obsNova) {
+          nota.properties = { ...(nota.properties || {}), comments: obsNova };
+          await erp.notasSaida.salvar(nota);
+        }
+      } catch { /* observação da nota: melhor esforço */ }
+      passos.push(`nota nova ${notaId} (baixa de estoque)`);
+    } catch (err) { avisoNota = `não consegui gerar a nota nova: ${err.message}`; }
+  } else if (reaberto.antes?.separada) {
+    avisoNota = 'a separação não voltou inteira (veja as faltas): finalize a separação e gere a nota depois';
+  }
+  return { zenPedidoId: saleId, ordemSeparacaoId: fechado.ordemSeparacaoId, ordemCancelada: reaberto.ordemCancelada,
+    refeito: fechado.refeito, notaId, romaneioId: romaneioNovo, avisoNota, observacao: obsNova, passos };
+}
+
 // Reserva da ordem nova: inicia, aloca as mesmas linhas (ou outra livre igual: mesmo
 // produto, endereço e serial) e, se a antiga estava finalizada, finaliza também.
 async function refazerSeparacao(ordemId, antes) {

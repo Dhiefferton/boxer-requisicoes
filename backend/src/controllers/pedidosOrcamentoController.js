@@ -15,7 +15,7 @@ import {
 } from '../integrations/pipefyService.js';
 import {
   criarPedidoVendaZen, consultarOrdemSeparacao, finalizarRomaneioZen, ordemAtualDaVenda,
-  retirarPecasRecusadasZen, alterarPrazoPedidoZen, aplicarDescontoPedidoZen, finalizarSeparacaoPeloPedidoZen, separarCodigos, excluirPedidoVendaZen, atualizarItensPedidoZen, buscarClienteZen, documentosZen,
+  retirarPecasRecusadasZen, alterarPrazoPedidoZen, aplicarDescontoPedidoZen, converterSemCustoZen, finalizarSeparacaoPeloPedidoZen, separarCodigos, excluirPedidoVendaZen, atualizarItensPedidoZen, buscarClienteZen, documentosZen,
 } from '../integrations/zenPedidoVenda.js';
 import { lerConfigOrcamento, idCampoConfig } from './configOrcamentoController.js';
 import { avisarProntoRetirada } from './avisoRetirada.js';
@@ -35,7 +35,7 @@ const BASE_SELECT = `
     p.zen_pedido_id, p.zen_ordem_separacao_id, p.zen_erro, p.zen_enviado_em, p.aprovacao,
     p.zen_romaneio_id, p.zen_nota_id, p.zen_cancelado_id, p.zen_cancelado_em, p.zen_venda_numero, p.zen_nf_numero, p.zen_nf_status,
     p.pecas_recusadas, p.recusadas_retiradas_em, p.itens_recusados, p.itens_alterados_em,
-    p.campos_editados, p.pipefy_fase, p.tratativa_card_id, to_jsonb(p) ->> 'prazo_pagamento_zen' AS prazo_pagamento_zen,
+    p.campos_editados, p.pipefy_fase, p.tratativa_card_id, to_jsonb(p) ->> 'prazo_pagamento_zen' AS prazo_pagamento_zen, to_jsonb(p) ->> 'sem_custo_zen_em' AS sem_custo_zen_em,
     (to_jsonb(p) ->> 'desconto_total')::numeric AS desconto_total, to_jsonb(p) ->> 'desconto_em' AS desconto_em, to_jsonb(p) ->> 'desconto_por' AS desconto_por,
     COALESCE((to_jsonb(p) ->> 'separacao_pendente_zen')::boolean, false) AS separacao_pendente_zen,
     (p.tratativa IS NOT NULL) AS tem_tratativa,
@@ -1708,6 +1708,71 @@ export async function descontoZen(req, res, next) {
     });
     res.json({ sucesso: true, sem_alteracao: !!r.semAlteracao, desconto: r.desconto, total_pecas: r.totalPecas,
       total_com_desconto: r.totalComDesconto || null, itens: r.itens || [], zen_ordem_separacao_id: r.ordemSeparacaoId || null, separacao: r.refeito || null });
+  } catch (err) { next(err); }
+}
+
+// POST /pedidos-orcamento/:id/sem-custo-zen  (18/12/2026, pedido do Dhiefferton)
+// "Orçamento sem custo?" = Sim: o pedido de venda vira BAIXA DE ESTOQUE no Zen (CFOP 5.927), com a
+// observação do card na observação do pedido, e é finalizado de novo (ordem, separação e nota).
+// Liberado para todos os colaboradores. O card não muda de fase.
+const semAcentoRot = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+export async function semCustoZen(req, res, next) {
+  try {
+    await garantirColunas();
+    await query(`ALTER TABLE pedidos_orcamento ADD COLUMN IF NOT EXISTS sem_custo_zen_em TIMESTAMPTZ,
+      ADD COLUMN IF NOT EXISTS sem_custo_zen_por TEXT`).catch(() => {});
+    const pedido = (await query(`SELECT * FROM pedidos_orcamento WHERE id = $1 AND status != 'cancelado'`, [parseInt(req.params.id)])).rows[0];
+    if (!pedido) return res.status(404).json({ erro: 'Pedido não encontrado.' });
+    if (!pedido.zen_pedido_id) return res.status(400).json({ erro: 'Pedido sem pedido de venda no Zen.' });
+    // Valores do card: "Orçamento sem custo?" e a "Observação" (de preferência a da mesma coluna)
+    const cfg = await lerConfigOrcamento().catch(() => null);
+    const valores = { ...Object.fromEntries((Array.isArray(pedido.pipefy_campos) ? pedido.pipefy_campos : []).filter(c => c?.id).map(c => [c.id, c.valor])),
+      ...(pedido.campos_editados && typeof pedido.campos_editados === 'object' ? pedido.campos_editados : {}) };
+    const texto = (v) => (Array.isArray(v) ? v.join(', ') : String(v ?? '')).replace(/^\[|\]$/g, '').replace(/^"|"$/g, '').trim();
+    const campos = cfg?.campos || [];
+    const campoSemCusto = campos.find(c => /sem custo/.test(semAcentoRot(c.rotulo)));
+    if (!campoSemCusto || !/^sim\b/i.test(texto(valores[idCampoConfig(campoSemCusto)]))) {
+      return res.status(400).json({ erro: 'Marque "Orçamento sem custo?" como Sim (e salve o card) antes de usar o botão.' });
+    }
+    const obsCampos = campos.filter(c => /^observac/.test(semAcentoRot(c.rotulo)) && texto(valores[idCampoConfig(c)]));
+    obsCampos.sort((a, b) => (b.coluna === campoSemCusto.coluna) - (a.coluna === campoSemCusto.coluna));
+    const observacao = obsCampos.length ? texto(valores[idCampoConfig(obsCampos[0])]) : '';
+
+    let r;
+    try {
+      r = await converterSemCustoZen(pedido, observacao);
+    } catch (err) {
+      console.error(`❌ ZenERP sem custo #${pedido.id}:`, err.message);
+      await query(`UPDATE pedidos_orcamento SET zen_erro = $1, atualizado_em = NOW() WHERE id = $2`, [err.message.slice(0, 1000), pedido.id]);
+      await registrarMovimento(pedido.id, 'erro_zen', {
+        de: pedido.status, usuario: req.usuario, detalhes: { acao: 'sem_custo' },
+        descricao: `Falha ao trocar o pedido para baixa de estoque (sem custo): ${err.message.slice(0, 500)}`,
+      });
+      return res.status(502).json({ erro: `Não foi possível trocar o pedido para baixa de estoque no ZenERP: ${err.message}` });
+    }
+    const separacaoPendente = !!r.refeito && (!!r.refeito.erro || (r.refeito.faltas || []).length > 0 || r.refeito.finalizada === false);
+    await query(
+      `UPDATE pedidos_orcamento
+          SET sem_custo_zen_em = NOW(), sem_custo_zen_por = $1,
+              zen_ordem_separacao_id = COALESCE($2, zen_ordem_separacao_id),
+              zen_romaneio_id = CASE WHEN $6 THEN zen_romaneio_id ELSE $3 END,
+              zen_nota_id = CASE WHEN $6 THEN zen_nota_id ELSE $4 END,
+              zen_erro = NULL, separacao_pendente_zen = CASE WHEN $6 THEN separacao_pendente_zen ELSE $7 END, atualizado_em = NOW()
+        WHERE id = $5`,
+      [req.usuario?.nome || null, r.ordemSeparacaoId || null, r.romaneioId || null, r.notaId || null, pedido.id, !!r.jaConvertido, separacaoPendente]
+    );
+    await registrarMovimento(pedido.id, 'sem_custo_zen', {
+      de: pedido.status, para: pedido.status, usuario: req.usuario,
+      descricao: r.jaConvertido
+        ? `Orçamento sem custo: o pedido #${pedido.zen_pedido_id} já estava como baixa de estoque, com nota #${r.notaId}`
+        : `Orçamento sem custo: pedido #${pedido.zen_pedido_id} trocado para BAIXA DE ESTOQUE — ${r.passos.join(' · ')}`
+          + (r.refeito?.faltas?.length ? ` · faltou alocar: ${r.refeito.faltas.join(', ')}` : '')
+          + (r.avisoNota ? ` · atenção: ${r.avisoNota}` : ''),
+      detalhes: { observacao: r.observacao || null, ordem_anterior: r.ordemCancelada || null, ordem_nova: r.ordemSeparacaoId || null,
+        nota_nova: r.notaId || null, separacao: r.refeito || null, aviso: r.avisoNota || null },
+    });
+    res.json({ sucesso: true, ja_convertido: !!r.jaConvertido, zen_ordem_separacao_id: r.ordemSeparacaoId || null,
+      zen_nota_id: r.notaId || null, separacao: r.refeito || null, aviso: r.avisoNota || null, passos: r.passos || [] });
   } catch (err) { next(err); }
 }
 

@@ -40,7 +40,7 @@ import {
   gerarRelatorio, listarRelatorios, detalharRelatorio
 } from '../controllers/necessidadesPecasController.js';
 import {
-  listarPedidos, criarPedido, moverPedido, enviarFotoOrcamento, verFotoOrcamento, excluirFotoOrcamento, listarModelos, criarModelo, editarPedido, cancelarPedido, cancelarPedidoZen, excluirPedidoZenAdmin, listarPipesPipefy, sincronizarPipefy, importarEntradaPipefy, retirarRecusadas, adicionarPecas, alterarFormaPagamento, descontoZen, finalizarSeparacaoZen, atualizarItensZen, voltarSeparacaoRota, estruturaOrcamento, editarCampos, renomearPedido, criarCardBoxer, clienteZen, listarMovimentos
+  listarPedidos, criarPedido, moverPedido, enviarFotoOrcamento, verFotoOrcamento, excluirFotoOrcamento, listarModelos, criarModelo, editarPedido, cancelarPedido, cancelarPedidoZen, excluirPedidoZenAdmin, listarPipesPipefy, sincronizarPipefy, importarEntradaPipefy, retirarRecusadas, adicionarPecas, alterarFormaPagamento, descontoZen, semCustoZen, finalizarSeparacaoZen, atualizarItensZen, voltarSeparacaoRota, estruturaOrcamento, editarCampos, renomearPedido, criarCardBoxer, clienteZen, listarMovimentos
 } from '../controllers/pedidosOrcamentoController.js';
 import {
   listarInventarios, previaInventario, criarInventario, detalharInventario, meuInventario,
@@ -286,6 +286,7 @@ router.post('/pedidos-orcamento/:id/adicionar-pecas', autenticar, adicionarPecas
 router.post('/pedidos-orcamento/:id/alterar-forma-pagamento', autenticar, alterarFormaPagamento);
 // Desconto no Zen (fase Aguardando aprovação): liberado para todos (pedido do Dhiefferton, 08/12/2026)
 router.post('/pedidos-orcamento/:id/desconto-zen', autenticar, descontoZen);
+router.post('/pedidos-orcamento/:id/sem-custo-zen', autenticar, semCustoZen);
 router.post('/pedidos-orcamento/:id/finalizar-separacao-zen', autenticar, finalizarSeparacaoZen);
 router.post('/pedidos-orcamento/:id/atualizar-itens-zen', autenticar, exigirPerfil('admin'), atualizarItensZen);
 router.post('/pedidos-orcamento/:id/voltar-separacao', autenticar, exigirPerfil('admin'), voltarSeparacaoRota);
