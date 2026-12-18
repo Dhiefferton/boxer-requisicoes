@@ -222,9 +222,12 @@ function OrigemCard({ p, completo = false }) {
   const dados = (p.origem_dados?.dados || []).filter(d => completo || !['Cliente', 'Card'].includes(d.rotulo)).slice(0, completo ? 20 : 3);
   return (
     <div className="space-y-1">
-      <span className="inline-flex items-center gap-1 text-[10px] font-bold rounded-full px-2 py-0.5 text-sky-300 bg-sky-500/15 border border-sky-500/30">
-        <CornerDownRight size={10} /> Veio de: {p.origem_nome || p.origem_tela}
-      </span>
+      {/* 18/12/2026: notas da Devolução (NF) do WMS não mostram a etiqueta "Veio de" */}
+      {p.origem_tela !== 'wms_devolucao' && (
+        <span className="inline-flex items-center gap-1 text-[10px] font-bold rounded-full px-2 py-0.5 text-sky-300 bg-sky-500/15 border border-sky-500/30">
+          <CornerDownRight size={10} /> Veio de: {p.origem_nome || p.origem_tela}
+        </span>
+      )}
       {dados.map(d => (
         <p key={d.rotulo} className="text-[11px] text-[var(--c-suave)] truncate"><span className="text-[var(--c-texto)]">{d.rotulo}:</span> {d.rotulo === 'CPF/CNPJ' ? docFmt(d.valor) : d.valor}</p>
       ))}
