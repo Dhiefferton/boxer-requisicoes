@@ -165,7 +165,7 @@ function Detalhe({ linha, onFechar }) {
 }
 
 export default function ConferenciasAlmox() {
-    useDefinirTitulo('Conferências do almoxarifado');
+    useDefinirTitulo('Histórico conferência Almox');
     const hoje = new Date();
     const [de, setDe] = useState(dataIso(new Date(hoje.getFullYear(), hoje.getMonth() - 1, hoje.getDate())));
     const [ate, setAte] = useState(dataIso(hoje));

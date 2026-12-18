@@ -461,7 +461,7 @@ export default function Pedidos() {
                 <input
                     type="text"
                     className="wms-toolbar-input"
-                    placeholder="Buscar por número da ordem de separação"
+                    placeholder="Buscar por número da ordem ou nome do cliente"
                     value={busca}
                     onChange={(e) => setBusca(e.target.value)}
                     onKeyDown={(e) => e.key === 'Enter' && buscarLista()}

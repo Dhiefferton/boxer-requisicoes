@@ -104,7 +104,7 @@ function formatarLocal(tipo, enderecoCodigo, areaNome, numeroPedido, numeroNota,
 const ZEN_APP_URL = 'https://boxer.zenerp.app.br';
 
 export default function Historico() {
-    useDefinirTitulo('Histórico de movimentações');
+    useDefinirTitulo('Histórico/Movimentações');
     const [searchParams, setSearchParams] = useSearchParams();
     const [busca, setBusca] = useState(
         searchParams.get('busca') || searchParams.get('sku') || searchParams.get('numeroSerie') || ''

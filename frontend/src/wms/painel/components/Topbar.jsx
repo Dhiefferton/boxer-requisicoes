@@ -37,7 +37,7 @@ export const MENU = [
             { to: '/estoque-pulmao', label: 'Estoque Pulmão', Icone: Warehouse, permissao: 'dash.estoque_pulmao' },
             { to: '/ordens-producao', label: 'Ordens de produção', Icone: Factory, permissao: 'dash.ordens_producao' },
             { to: '/controle-lote', label: 'Controle de Lote', Icone: Layers, permissao: 'dash.controle_lote' },
-            { to: '/conferencias-almox', label: 'Conferências do almoxarifado', Icone: Camera, permissao: 'dash.conferencias_almox' },
+            { to: '/conferencias-almox', label: 'Histórico conferência Almox', Icone: Camera, permissao: 'dash.conferencias_almox' },
         ],
     },
     {
@@ -48,14 +48,12 @@ export const MENU = [
             { to: '/divergencias', label: 'Inventário', Icone: ClipboardCheck, permissao: 'dash.divergencias' },
         ],
     },
-    { tipo: 'link', to: '/historico', label: 'Histórico', Icone: History, permissao: 'dash.historico' },
+    { tipo: 'link', to: '/historico', label: 'Histórico/Movimentações', Icone: History, permissao: 'dash.historico' },
     { tipo: 'link', to: '/relatorios', label: 'Relatórios', Icone: BarChart3, permissao: 'dash.relatorios' },
     {
         tipo: 'grupo', id: 'sistema', label: 'Sistema', Icone: Settings,
         itens: [
             { to: '/colaboradores', label: 'Colaboradores', Icone: Users, permissao: 'dash.colaboradores' },
-            { to: '/perfis-fiscais-devolucao', label: 'Perfis fiscais (Devolução)', Icone: Tag, permissao: 'dash.perfis_fiscais' },
-            { to: '/perfis-separacao', label: 'Perfis de separação', Icone: Tag, permissao: 'dash.perfis_separacao' },
             { to: '/acessos', label: 'Controle de acesso', Icone: ShieldCheck, permissao: 'dash.acessos' },
         ],
     },

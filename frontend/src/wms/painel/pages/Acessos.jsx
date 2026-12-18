@@ -3,6 +3,8 @@ import { useSearchParams } from '../rr.jsx';
 import { api } from '../api.js';
 import { useDefinirTitulo } from '../contexts/TituloPaginaContext.jsx';
 import { recarregarRotulos } from '../lib/rotulosStatus.js';
+import PerfisSeparacao from './PerfisSeparacao.jsx';
+import PerfisFiscaisDevolucao from './PerfisFiscaisDevolucao.jsx';
 
 // Controle de acesso (05/10/2026, a pedido do Dhiefferton: "ter 100% do
 // controle do sistema, sem depender do Claude Code").
@@ -3056,7 +3058,7 @@ export default function Acessos() {
     const [params] = useSearchParams();
     const colaboradorInicial = params.get('colaborador');
     // ?aba=<chave> abre direto numa aba (usado pela busca global); ?colaborador=<id> abre a pessoa.
-    const ABAS_VALIDAS = ['modo', 'perfis', 'colaboradores', 'menus', 'flags', 'configuracoes', 'rotulos', 'prazos', 'auditoria'];
+    const ABAS_VALIDAS = ['modo', 'perfis', 'colaboradores', 'menus', 'flags', 'configuracoes', 'rotulos', 'prazos', 'perfis_separacao', 'perfis_fiscais', 'auditoria'];
     const abaParam = params.get('aba');
     const [aba, setAba] = useState(colaboradorInicial ? 'colaboradores' : ABAS_VALIDAS.includes(abaParam) ? abaParam : 'modo');
     const [pessoaAlvo, setPessoaAlvo] = useState(colaboradorInicial);
@@ -3104,13 +3106,16 @@ export default function Acessos() {
         { chave: 'configuracoes', label: 'Configurações' },
         { chave: 'rotulos', label: 'Rótulos de status' },
         { chave: 'prazos', label: 'Prazos e setores' },
+        // 18/12/2026: Perfis de separação e Perfis fiscais (Devolução) saíram do menu e ficam aqui
+        { chave: 'perfis_separacao', label: 'Perfis de separação' },
+        { chave: 'perfis_fiscais', label: 'Perfis fiscais (Devolução)' },
         { chave: 'auditoria', label: 'Auditoria' },
     ];
 
     if (erro && !estado) return <Aviso tipo="danger">{erro}</Aviso>;
     if (!estado) return <p style={{ fontSize: 13 }}>Carregando...</p>;
 
-    const bloqueada = !estado.preparado && aba !== 'modo';
+    const bloqueada = !estado.preparado && !['modo', 'perfis_separacao', 'perfis_fiscais'].includes(aba);
 
     return (
         <div>
@@ -3165,6 +3170,10 @@ export default function Acessos() {
                 <AbaConfiguracoes />
             ) : aba === 'rotulos' ? (
                 <AbaRotulos />
+            ) : aba === 'perfis_separacao' ? (
+                <PerfisSeparacao />
+            ) : aba === 'perfis_fiscais' ? (
+                <PerfisFiscaisDevolucao />
             ) : aba === 'prazos' ? (
                 <AbaPrazosSetores
                     onAbrirPessoa={(id) => {

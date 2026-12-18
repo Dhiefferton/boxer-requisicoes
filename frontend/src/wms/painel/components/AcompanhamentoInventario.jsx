@@ -61,7 +61,8 @@ export default function AcompanhamentoInventario() {
         const ajustes = (r.ajustado || 0) + (r.aprovado || 0);
         const nome = `${dataBr(dados.rodada.dia)} · ${dados.rodada.tipo === 'geral' ? 'Estoque todo' : dados.rodada.tipo === 'sku' ? 'Por SKU' : dados.rodada.tipo === 'aleatorio' ? 'Item aleatório' : 'Cíclico'}`;
         const aviso = `Excluir o inventário ${nome} (${r.total} posições, ${r.contadas} já contadas)?\n\n`
-            + 'As tarefas somem do coletor e as contagens feitas nesta rodada são apagadas. Não dá para desfazer.'
+            + (conclusao ? 'Este inventário já foi concluído: ele some da lista, com as contagens e a conclusão. ' : 'As tarefas somem do coletor e as contagens feitas nesta rodada são apagadas. ')
+            + 'Não dá para desfazer.'
             + (ajustes > 0 ? `\n\nAtenção: ${ajustes} ajuste(s) de estoque já aplicados por esta rodada NÃO serão desfeitos.` : '');
         if (!window.confirm(aviso)) return;
         setExcluindo(true);
@@ -171,9 +172,9 @@ export default function AcompanhamentoInventario() {
                         </button>
                     </>
                 )}
-                {podeExcluir && !conclusao && (r.pendente > 0 || r.segunda > 0) && (
+                {podeExcluir && ( // 18/12/2026: também depois de concluído
                     <button type="button" className="wms-toolbar-btn" onClick={excluirRodada} disabled={excluindo}
-                        title="Excluir este inventário em andamento" style={{ width: 'auto', padding: '0 10px', color: 'var(--danger-text, #c0392b)' }}>
+                        title="Excluir este inventário" style={{ width: 'auto', padding: '0 10px', color: 'var(--danger-text, #c0392b)' }}>
                         <Trash2 size={13} /> {excluindo ? 'Excluindo...' : 'Excluir inventário'}
                     </button>
                 )}
