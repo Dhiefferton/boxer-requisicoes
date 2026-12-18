@@ -579,6 +579,9 @@ export async function sincronizarDevolucoesWms(qid, { forcar = false, timeoutMs 
     const itens = Array.isArray(n.itens) ? n.itens : [];
     const dados = [
       { rotulo: 'NF de devolução', valor: n.numero ? String(n.numero) : null },
+      // 18/12/2026: serial (etiqueta do WMS) de cada máquina recebida na nota
+      { rotulo: (n.seriais || []).length > 1 ? 'Seriais' : 'Serial', valor: (n.seriais || []).length
+        ? n.seriais.slice(0, 40).map(x => `${x.serial}${x.sku ? ` (${x.sku})` : ''}`).join(', ') + (n.seriais.length > 40 ? ` … +${n.seriais.length - 40}` : '') : null },
       { rotulo: 'Cliente', valor: n.cliente || null },
       { rotulo: 'Data da nota', valor: fmtData(n.data) },
       { rotulo: 'Valor', valor: n.valorTotal != null ? Number(n.valorTotal).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) : null },
