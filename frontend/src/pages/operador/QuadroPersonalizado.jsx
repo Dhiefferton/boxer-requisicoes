@@ -402,8 +402,8 @@ function CorpoMaquinaDevolucao({ p }) {
         <span className="text-[10px] font-bold rounded-full px-2 py-0.5 bg-green-500/15 text-green-500">Recebida</span>
       </div>
       {n.cliente && <p className="font-semibold text-sm text-[var(--c-texto)] leading-snug">{n.cliente}</p>}
-      <div className="rounded-lg border border-green-500/30 bg-green-500/10 px-2.5 py-1.5">
-        <p className="font-mono text-base font-extrabold text-green-500 leading-tight">{m.serial}</p>
+      <div className="rounded-lg border border-gray-300/60 bg-gray-400/10 px-2.5 py-1.5">
+        <p className="font-mono text-base font-extrabold text-[var(--c-texto)] leading-tight">{m.serial}</p>
         <p className="text-[11px] text-[var(--c-texto)]"><span className="font-bold text-[var(--c-destaque-claro)]">{m.sku}</span>{m.descricao ? ` · ${m.descricao}` : ''}</p>
       </div>
       {pecas.length > 0 && (
