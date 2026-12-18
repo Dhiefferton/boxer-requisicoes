@@ -101,7 +101,7 @@ export default function GerenciarTelas({ criarRapido = true }) {
               {/* De quais telas esta tela recebe uma cópia dos cards que chegam em "Liberação de faturamento" */}
               <div className="flex items-center gap-1.5 flex-wrap pl-1">
                 <span className="text-[11px] text-[var(--c-suave)] mr-1">Copiar cards que chegam em <b className="text-[var(--c-texto)]">Liberação de faturamento</b> de:</span>
-                {origensCopia(q).map(o => {
+                {origensCopia(q).filter(o => o.chave !== 'wms_devolucao').map(o => {
                   const marcado = (q.copiar_de || []).includes(o.chave);
                   return (
                     <button key={o.chave} disabled={ocupado === `q${q.id}`}
@@ -116,6 +116,23 @@ export default function GerenciarTelas({ criarRapido = true }) {
                   );
                 })}
               </div>
+              {/* 18/12/2026: a tela puxa as notas da Devolução (NF) do WMS (um card por nota) */}
+              {(() => {
+                const marcado = (q.copiar_de || []).includes('wms_devolucao');
+                return (
+                  <div className="flex items-center gap-1.5 flex-wrap pl-1">
+                    <span className="text-[11px] text-[var(--c-suave)] mr-1">Puxar notas:</span>
+                    <button disabled={ocupado === `q${q.id}`}
+                      onClick={() => {
+                        if (marcado && !confirm(`Parar de puxar para "${q.nome}" as notas da Devolução (NF) do WMS? Os cards que já vieram ficam.`)) return;
+                        editarQuadro(q, { copiar_de: marcado ? q.copiar_de.filter(k => k !== 'wms_devolucao') : [...(q.copiar_de || []), 'wms_devolucao'] });
+                      }}
+                      className={`flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border disabled:opacity-40 ${marcado ? 'border-[var(--c-destaque)] bg-[var(--c-destaque)]/15 text-[var(--c-destaque-claro)]' : 'border-[var(--c-borda)] text-[var(--c-suave)] hover:text-[var(--c-texto)]'}`}>
+                      {marcado && <Check size={10} />}Devolução (NF) - WMS
+                    </button>
+                  </div>
+                );
+              })()}
             </div>
           ))}
         </div>

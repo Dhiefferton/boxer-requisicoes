@@ -12,6 +12,15 @@
 // ============================================================
 export const NOVIDADES = [
   {
+    chave: '2026-12-18-devolucoes-notas-wms',
+    tipo: 'novidade',
+    tela: 'quadro_5',
+    titulo: 'Devoluções: as notas da Devolução (NF) entram sozinhas',
+    texto: 'A tela Devoluções puxa as notas de devolução já recebidas na tela Devolução (NF) do Armazém: cada nota concluída vira um card na coluna Entrada, com NF, cliente, data, valor, andamento no WMS e os itens. Notas recebidas entram sozinhas e o resumo do card se atualiza; o card não muda de coluna sozinho.',
+    como_usar: 'Abra Devoluções: as notas aparecem na Entrada. Mova os cards pelas colunas como nos outros quadros. Em Configurações › Telas, o botão "Devolução (NF) - WMS" liga ou desliga isso em cada tela.',
+    link: '/quadro/5',
+  },
+  {
     chave: '2026-12-18-orcamento-sem-custo-baixa',
     tipo: 'novidade',
     tela: 'orcamentos',

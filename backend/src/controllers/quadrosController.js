@@ -214,7 +214,7 @@ export async function acessoQuadro(req, res, next) {
   try {
     await garantirQuadros();
     const qid = parseInt(req.params.qid) || 0;
-    const q = (await query(`SELECT id, nome, ativo FROM bx_quadros WHERE id = $1`, [qid])).rows[0];
+    const q = (await query(`SELECT q.id, q.nome, q.ativo, COALESCE(to_jsonb(q) -> 'copiar_de', '[]'::jsonb) AS copiar_de FROM bx_quadros q WHERE q.id = $1`, [qid])).rows[0];
     if (!q || (!q.ativo && req.usuario?.perfil !== 'admin')) return res.status(404).json({ erro: 'Tela não encontrada.' });
     const nivel = await nivelNoQuadro(req.usuario, qid);
     const leitura = ['GET', 'HEAD'].includes(req.method);
@@ -300,7 +300,9 @@ export const adicionarOpcaoQuadro = (req, res, next) => cfgDe(req.params.qid).ad
 // Em Telas, cada tela criada escolhe de quais telas recebe uma cópia dos cards
 // que chegam na coluna "Liberação de faturamento" (ex.: "Notas de Serviços").
 // A cópia guarda de onde veio (etiqueta no card) e um resumo do card original.
-export const ORIGENS_COPIA = { orcamentos: 'Orçamentos', lojinha: 'Lojinha Boxer', logistica_cif: 'Garantia - Boxer Soldas' };
+export const ORIGENS_COPIA = { orcamentos: 'Orçamentos', lojinha: 'Lojinha Boxer', logistica_cif: 'Garantia - Boxer Soldas',
+  // 18/12/2026: não é cópia de "Liberação de faturamento" — a tela puxa as notas da Devolução (NF) do WMS
+  wms_devolucao: 'Devolução (NF) - WMS' };
 let colCopia = null;
 function garantirCopia() {
   return (colCopia ||= garantirQuadros().then(() => query(`
@@ -549,10 +551,74 @@ async function recuperarDoQuadro(qid, fim) {
   return feitos;
 }
 
+// ── Notas de devolução do WMS (18/12/2026, pedido do Dhiefferton) ─────────────
+// Tela com "Devolução (NF) - WMS" marcada: cada nota JÁ RECEBIDA (concluída) na Devolução (NF) do WMS vira um card (na 1ª coluna),
+// uma vez só (origem_tela 'wms_devolucao', origem_id = id da nota no Zen). O resumo (cliente, NF, andamento,
+// itens) é atualizado a cada leitura; o card não é movido sozinho. Tudo em lote; no máximo 1 leitura a cada
+// 3 min por tela, com tempo-limite (a tela abre com o que já tem se o WMS demorar).
+const ultimaLeituraDev = new Map();
+const fmtData = (d) => (d ? String(d).slice(0, 10).split('-').reverse().join('/') : null);
+const STATUS_DEV = { pendente: 'Pendente (não aberta no WMS)', em_andamento: 'Em andamento no WMS', concluida: 'Concluída no WMS' };
+export async function sincronizarDevolucoesWms(qid, { forcar = false, timeoutMs = 8000 } = {}) {
+  const agora = Date.now();
+  if (!forcar && agora - (ultimaLeituraDev.get(qid) || 0) < 3 * 60 * 1000) return { pulado: true };
+  ultimaLeituraDev.set(qid, agora);
+  const base = String(process.env.BOXER_WMS_API_URL || '').replace(/\/+$/, '');
+  const segredo = process.env.FROTAS_API_SECRET;
+  if (!base || !segredo) return { erro: 'BOXER_WMS_API_URL / FROTAS_API_SECRET não configurados' };
+  await garantirCopia();
+  const r = await fetch(`${base}/operacoes/devolucoes?max=300`, { headers: { Authorization: `Bearer ${segredo}` }, signal: AbortSignal.timeout(timeoutMs) });
+  const j = await r.json().catch(() => null);
+  if (!r.ok) throw new Error(j?.erro || `O WMS respondeu ${r.status}`);
+  // Só as notas já recebidas (concluídas na Devolução (NF) do WMS)
+  const notas = Array.isArray(j?.notas) ? j.notas.filter(n => Number(n.id) > 0 && n.status === 'concluida') : [];
+  if (!notas.length) return { novos: 0, total: 0, avisos: j?.avisos || [] };
+  const cfg = await cfgDe(qid).ler();
+  const col = cfg.colunas.find(x => !x.arquivada) || cfg.colunas[0];
+  const linhas = notas.map(n => {
+    const itens = Array.isArray(n.itens) ? n.itens : [];
+    const dados = [
+      { rotulo: 'NF de devolução', valor: n.numero ? String(n.numero) : null },
+      { rotulo: 'Cliente', valor: n.cliente || null },
+      { rotulo: 'Data da nota', valor: fmtData(n.data) },
+      { rotulo: 'Valor', valor: n.valorTotal != null ? Number(n.valorTotal).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) : null },
+      { rotulo: 'Andamento no WMS', valor: STATUS_DEV[n.status] || n.status || null },
+      { rotulo: 'Status fiscal', valor: n.statusFiscal || null },
+      { rotulo: 'Itens', valor: itens.length ? itens.slice(0, 15).map(i => `${i.sku || 's/ SKU'} ${i.descricao ? `- ${String(i.descricao).slice(0, 60)}` : ''} (${Number(i.quantidade) || 0}${Number(i.boa) ? ` · ${i.boa} boa` : ''}${Number(i.defeituosa) ? ` · ${i.defeituosa} defeituosa` : ''})`).join('; ') + (itens.length > 15 ? ` … +${itens.length - 15}` : '') : null },
+      { rotulo: 'ID no Zen', valor: String(n.id) },
+    ].filter(d => d.valor);
+    return { id: Number(n.id), titulo: `NF ${n.numero || n.id}${n.cliente ? ` — ${n.cliente}` : ''}`.slice(0, 200),
+      dados: { dados, link: '/wms/coletor/nf-devolucao', nota: { id: Number(n.id), numero: n.numero, status: n.status } } };
+  });
+  // Cria as que faltam (um INSERT só) e atualiza o resumo das que já existem (um UPDATE só)
+  const ins = await query(
+    `INSERT INTO bx_quadro_cards (quadro_id, titulo, status, valores, criado_por_nome, origem_tela, origem_id, origem_nome, origem_dados)
+     SELECT $1, x.titulo, $2, '{}'::jsonb, 'Sistema', 'wms_devolucao', x.id, 'Devolução (NF) - WMS', x.dados
+       FROM jsonb_to_recordset($3::jsonb) AS x(id INTEGER, titulo TEXT, dados JSONB)
+     ON CONFLICT DO NOTHING RETURNING id, titulo, status, origem_id`,
+    [qid, col?.chave || 'entrada', JSON.stringify(linhas)]);
+  await query(
+    `UPDATE bx_quadro_cards c SET origem_dados = x.dados, atualizado_em = NOW()
+       FROM jsonb_to_recordset($2::jsonb) AS x(id INTEGER, dados JSONB)
+      WHERE c.quadro_id = $1 AND c.origem_tela = 'wms_devolucao' AND c.origem_id = x.id AND c.origem_dados IS DISTINCT FROM x.dados`,
+    [qid, JSON.stringify(linhas)]);
+  if (ins.rows.length) {
+    await query(
+      `INSERT INTO bx_quadro_movimentos (quadro_id, pedido_id, referencia, tipo, de_status, para_status, descricao, detalhes, origem)
+       SELECT $1, x.id, x.titulo, 'criado', NULL, x.status, 'Nota de devolução trazida da tela Devolução (NF) do WMS', jsonb_build_object('nota_zen', x.origem_id), 'sistema'
+         FROM jsonb_to_recordset($2::jsonb) AS x(id INTEGER, titulo TEXT, status TEXT, origem_id INTEGER)`,
+      [qid, JSON.stringify(ins.rows)]).catch(e => console.error('[Quadros] movimentos devolução:', e.message));
+  }
+  return { novos: ins.rows.length, total: linhas.length, avisos: j?.avisos || [] };
+}
+
 export async function listarCards(req, res, next) {
   try {
     const qid = req.quadro.id;
     await semearFormularioSac(qid);
+    if (Array.isArray(req.quadro.copiar_de) && req.quadro.copiar_de.includes('wms_devolucao')) {
+      await sincronizarDevolucoesWms(qid, { forcar: req.query.atualizar === '1' }).catch(e => console.error('[Quadros] devoluções do WMS:', e.message));
+    }
     const cfg = await cfgDe(qid).ler();
     await preencherNS(qid, cfg, cfgDe(qid));
     const arquivadas = cfg.colunas.filter(c => c.arquivada).map(c => c.chave);
