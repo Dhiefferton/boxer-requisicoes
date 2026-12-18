@@ -16,8 +16,8 @@ export const NOVIDADES = [
     tipo: 'novidade',
     tela: 'quadro_5',
     titulo: 'Devoluções: as notas da Devolução (NF) entram sozinhas',
-    texto: 'A tela Devoluções puxa as notas de devolução já recebidas na tela Devolução (NF) do Armazém: cada nota concluída vira um card na coluna Entrada, com NF, cliente, data, valor, andamento no WMS e os itens. Notas recebidas entram sozinhas e o resumo do card se atualiza; o card não muda de coluna sozinho.',
-    como_usar: 'Abra Devoluções: as notas aparecem na Entrada. Mova os cards pelas colunas como nos outros quadros. Em Configurações › Telas, o botão "Devolução (NF) - WMS" liga ou desliga isso em cada tela.',
+    texto: 'A tela Devoluções puxa sozinha as máquinas das notas de devolução já recebidas no Armazém com a tag "Estoque devolução": cada máquina (serial) vira um card na coluna Entrada, com a NF, o cliente, o serial em destaque, o código e a descrição da máquina, as peças da nota e a data de entrada. O card não muda de coluna sozinho.',
+    como_usar: 'No recebimento da Devolução (NF), escolha a tag da nota: "Direto para Estoque" ou "Estoque devolução". Só as de Estoque devolução vêm para a tela Devoluções, um card por máquina.',
     link: '/quadro/5',
   },
   {

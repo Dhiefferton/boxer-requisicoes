@@ -59,6 +59,9 @@ export default function NfDevolucao() {
     // com a contagem aparece) - um clique no título mostra a lista,
     // outro clique esconde de novo.
     const [mostrarArquivadas, setMostrarArquivadas] = useState(false);
+    // 18/12/2026: tag da nota escolhida no recebimento (Direto para Estoque / Estoque devolução)
+    const [destino, setDestino] = useState(null);
+    const [gravandoDestino, setGravandoDestino] = useState(false);
 
     useEffect(() => {
         carregarNotas();
@@ -78,12 +81,27 @@ export default function NfDevolucao() {
         setCarregandoItens(true);
         return api
             .get(`/nf-devolucao/${notaAlvo.id}/itens`)
-            .then((resposta) => setItens(resposta.itens))
+            .then((resposta) => { setItens(resposta.itens); setDestino(resposta.destino || null); })
             .catch((e) => setErro(e.message))
             .finally(() => setCarregandoItens(false));
     }
 
+    async function escolherDestino(valor) {
+        if (!notaSelecionada || gravandoDestino) return;
+        setGravandoDestino(true);
+        setErro(null);
+        try {
+            const r = await api.patch(`/nf-devolucao/${notaSelecionada.id}/destino`, { destino: valor });
+            setDestino(r.destino || valor);
+        } catch (e) {
+            setErro(e.message);
+        } finally {
+            setGravandoDestino(false);
+        }
+    }
+
     function abrirNota(nota) {
+        setDestino(null);
         setNotaSelecionada(nota);
         setItens(null);
         setItensSelecionados([]);
@@ -429,6 +447,36 @@ export default function NfDevolucao() {
                     <p style={{ fontSize: 14, fontWeight: 600 }}>{notaSelecionada.cliente}</p>
                 </div>
 
+                {/* 18/12/2026: tag da nota - obrigatória antes de receber */}
+                {itens && (
+                    <div className="card" style={{ borderColor: destino ? undefined : 'var(--warning-text, #d97706)' }}>
+                        <p style={{ fontSize: 12, color: destino ? 'var(--text-muted)' : 'var(--warning-text, #d97706)', fontWeight: destino ? 400 : 700 }}>
+                            {destino ? 'Tag da nota' : 'Escolha a tag da nota antes de receber'}
+                        </p>
+                        <div style={{ display: 'flex', gap: 8, marginTop: 6 }}>
+                            {[['direto_estoque', 'Direto para Estoque'], ['estoque_devolucao', 'Estoque devolução']].map(([valor, rotulo]) => (
+                                <button
+                                    key={valor}
+                                    disabled={gravandoDestino}
+                                    onClick={() => escolherDestino(valor)}
+                                    style={{
+                                        flex: 1,
+                                        fontSize: 13,
+                                        fontWeight: 700,
+                                        borderRadius: 999,
+                                        padding: '8px 10px',
+                                        border: `2px solid ${destino === valor ? 'var(--boxer-vibrante, #4f46e5)' : 'var(--border)'}`,
+                                        background: destino === valor ? 'var(--boxer-vibrante, #4f46e5)' : 'transparent',
+                                        color: destino === valor ? '#fff' : 'var(--text-primary)',
+                                    }}
+                                >
+                                    {destino === valor ? '✓ ' : ''}{rotulo}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                )}
+
                 {carregandoItens && <p style={{ fontSize: 13, color: 'var(--text-muted)' }}>Carregando itens...</p>}
                 {erro && <p style={{ fontSize: 13, color: 'var(--danger-text)' }}>{erro}</p>}
 
@@ -464,7 +512,7 @@ export default function NfDevolucao() {
                                     />
                                 )}
                                 <button
-                                    disabled={completo}
+                                    disabled={completo || !destino}
                                     onClick={() => abrirItem(item)}
                                     style={{
                                         display: 'flex',
@@ -503,7 +551,7 @@ export default function NfDevolucao() {
                         }}
                     >
                         <span style={{ fontSize: 13, fontWeight: 600 }}>{itensSelecionados.length} selecionado(s)</span>
-                        <button className="primary" disabled={confirmandoLote} onClick={confirmarLote}>
+                        <button className="primary" disabled={confirmandoLote || !destino} onClick={confirmarLote}>
                             {confirmandoLote
                                 ? `Confirmando ${progressoLote?.atual ?? ''} de ${progressoLote?.total ?? itensSelecionados.length}...`
                                 : `Confirmar ${itensSelecionados.length} selecionado(s)`}

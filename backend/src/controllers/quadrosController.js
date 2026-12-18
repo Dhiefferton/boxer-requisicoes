@@ -552,7 +552,7 @@ async function recuperarDoQuadro(qid, fim) {
 }
 
 // ── Notas de devolução do WMS (18/12/2026, pedido do Dhiefferton) ─────────────
-// Tela com "Devolução (NF) - WMS" marcada: cada nota JÁ RECEBIDA (concluída) na Devolução (NF) do WMS vira um card (na 1ª coluna),
+// Tela com "Devolução (NF) - WMS" marcada: cada MÁQUINA (serial) de nota recebida com a tag Estoque devolução vira um card (na 1ª coluna),
 // uma vez só (origem_tela 'wms_devolucao', origem_id = id da nota no Zen). O resumo (cliente, NF, andamento,
 // itens) é atualizado a cada leitura; o card não é movido sozinho. Tudo em lote; no máximo 1 leitura a cada
 // 3 min por tela, com tempo-limite (a tela abre com o que já tem se o WMS demorar).
@@ -570,45 +570,64 @@ export async function sincronizarDevolucoesWms(qid, { forcar = false, timeoutMs 
   const r = await fetch(`${base}/operacoes/devolucoes?max=300`, { headers: { Authorization: `Bearer ${segredo}` }, signal: AbortSignal.timeout(timeoutMs) });
   const j = await r.json().catch(() => null);
   if (!r.ok) throw new Error(j?.erro || `O WMS respondeu ${r.status}`);
-  // Só as notas já recebidas (concluídas na Devolução (NF) do WMS)
-  const notas = Array.isArray(j?.notas) ? j.notas.filter(n => Number(n.id) > 0 && n.status === 'concluida') : [];
+  // 18/12/2026 (correção do Dhiefferton): só notas já recebidas (concluídas) e com a tag "Estoque devolução";
+  // UM CARD POR MÁQUINA (serial do WMS), layout "máquina em destaque".
+  const notas = Array.isArray(j?.notas)
+    ? j.notas.filter(n => Number(n.id) > 0 && n.status === 'concluida' && n.destino === 'estoque_devolucao') : [];
+  await garantirCopia();
+  // Cards antigos (um por nota, origem 'wms_devolucao') que ninguém mexeu: saem (o novo é por máquina)
+  await query(
+    `DELETE FROM bx_quadro_cards c WHERE c.quadro_id = $1 AND c.origem_tela = 'wms_devolucao'
+        AND c.valores = '{}'::jsonb AND NOT EXISTS (SELECT 1 FROM bx_quadro_fotos f WHERE f.pedido_id = c.id)
+        AND NOT EXISTS (SELECT 1 FROM bx_quadro_movimentos m WHERE m.pedido_id = c.id AND m.tipo <> 'criado')`, [qid])
+    .catch(e => console.error('[Quadros] limpar cards por nota:', e.message));
   if (!notas.length) return { novos: 0, total: 0, avisos: j?.avisos || [] };
   const cfg = await cfgDe(qid).ler();
   const col = cfg.colunas.find(x => !x.arquivada) || cfg.colunas[0];
-  const linhas = notas.map(n => {
-    const itens = Array.isArray(n.itens) ? n.itens : [];
-    const dados = [
-      { rotulo: 'NF de devolução', valor: n.numero ? String(n.numero) : null },
-      // 18/12/2026: serial (etiqueta do WMS) de cada máquina recebida na nota
-      { rotulo: (n.seriais || []).length > 1 ? 'Seriais' : 'Serial', valor: (n.seriais || []).length
-        ? n.seriais.slice(0, 40).map(x => `${x.serial}${x.sku ? ` (${x.sku})` : ''}`).join(', ') + (n.seriais.length > 40 ? ` … +${n.seriais.length - 40}` : '') : null },
-      { rotulo: 'Cliente', valor: n.cliente || null },
-      { rotulo: 'Data da nota', valor: fmtData(n.data) },
-      { rotulo: 'Valor', valor: n.valorTotal != null ? Number(n.valorTotal).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) : null },
-      { rotulo: 'Andamento no WMS', valor: STATUS_DEV[n.status] || n.status || null },
-      { rotulo: 'Status fiscal', valor: n.statusFiscal || null },
-      { rotulo: 'Itens', valor: itens.length ? itens.slice(0, 15).map(i => `${i.sku || 's/ SKU'} ${i.descricao ? `- ${String(i.descricao).slice(0, 60)}` : ''} (${Number(i.quantidade) || 0}${Number(i.boa) ? ` · ${i.boa} boa` : ''}${Number(i.defeituosa) ? ` · ${i.defeituosa} defeituosa` : ''})`).join('; ') + (itens.length > 15 ? ` … +${itens.length - 15}` : '') : null },
-      { rotulo: 'ID no Zen', valor: String(n.id) },
-    ].filter(d => d.valor);
-    return { id: Number(n.id), titulo: `NF ${n.numero || n.id}${n.cliente ? ` — ${n.cliente}` : ''}`.slice(0, 200),
-      dados: { dados, link: '/wms/coletor/nf-devolucao', nota: { id: Number(n.id), numero: n.numero, status: n.status } } };
-  });
-  // Cria as que faltam (um INSERT só) e atualiza o resumo das que já existem (um UPDATE só)
+  const linhas = [];
+  for (const n of notas) {
+    const seriais = Array.isArray(n.seriais) ? n.seriais : [];
+    const comSerial = new Set(seriais.map(x => String(x.sku || '')));
+    const pecas = (Array.isArray(n.itens) ? n.itens : []).filter(i => !comSerial.has(String(i.sku || '')))
+      .map(i => ({ sku: i.sku || null, descricao: i.descricao || null, quantidade: Number(i.quantidade) || 0 }));
+    const entrada = n.recebidaEm ? new Date(n.recebidaEm).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : fmtData(n.data);
+    for (const x of seriais) {
+      const num = parseInt(String(x.serial || '').replace(/\D/g, ''), 10);
+      if (!(num > 0)) continue;
+      const dados = [
+        { rotulo: 'Serial', valor: x.serial },
+        { rotulo: 'Máquina', valor: [x.sku, x.descricao].filter(Boolean).join(' - ') || null },
+        { rotulo: 'NF de devolução', valor: n.numero ? String(n.numero) : null },
+        { rotulo: 'Cliente', valor: n.cliente || null },
+        { rotulo: 'Entrada da nota', valor: entrada },
+        { rotulo: 'Data da nota', valor: fmtData(n.data) },
+        { rotulo: 'Peças da nota', valor: pecas.length ? pecas.map(p => `${p.sku || 's/ SKU'}${p.descricao ? ` ${String(p.descricao).slice(0, 50)}` : ''}${p.quantidade > 1 ? ` (${p.quantidade})` : ''}`).join(' · ') : null },
+        { rotulo: 'ID da nota no Zen', valor: String(n.id) },
+      ].filter(d => d.valor);
+      linhas.push({ id: num, titulo: `${x.serial} — ${[x.sku, x.descricao].filter(Boolean).join(' ')}`.slice(0, 200),
+        dados: { dados, link: '/wms/coletor/nf-devolucao',
+          maquina: { serial: x.serial, sku: x.sku || null, descricao: x.descricao || null },
+          nota: { id: Number(n.id), numero: n.numero || null, cliente: n.cliente || null, entrada, data: n.data || null },
+          pecas } });
+    }
+  }
+  if (!linhas.length) return { novos: 0, total: 0, avisos: j?.avisos || [] };
+  // Cria os que faltam (um INSERT só) e atualiza o resumo dos que já existem (um UPDATE só)
   const ins = await query(
     `INSERT INTO bx_quadro_cards (quadro_id, titulo, status, valores, criado_por_nome, origem_tela, origem_id, origem_nome, origem_dados)
-     SELECT $1, x.titulo, $2, '{}'::jsonb, 'Sistema', 'wms_devolucao', x.id, 'Devolução (NF) - WMS', x.dados
+     SELECT $1, x.titulo, $2, '{}'::jsonb, 'Sistema', 'wms_devolucao_maq', x.id, 'Devolução (NF) - WMS', x.dados
        FROM jsonb_to_recordset($3::jsonb) AS x(id INTEGER, titulo TEXT, dados JSONB)
      ON CONFLICT DO NOTHING RETURNING id, titulo, status, origem_id`,
     [qid, col?.chave || 'entrada', JSON.stringify(linhas)]);
   await query(
     `UPDATE bx_quadro_cards c SET origem_dados = x.dados, atualizado_em = NOW()
        FROM jsonb_to_recordset($2::jsonb) AS x(id INTEGER, dados JSONB)
-      WHERE c.quadro_id = $1 AND c.origem_tela = 'wms_devolucao' AND c.origem_id = x.id AND c.origem_dados IS DISTINCT FROM x.dados`,
+      WHERE c.quadro_id = $1 AND c.origem_tela = 'wms_devolucao_maq' AND c.origem_id = x.id AND c.origem_dados IS DISTINCT FROM x.dados`,
     [qid, JSON.stringify(linhas)]);
   if (ins.rows.length) {
     await query(
       `INSERT INTO bx_quadro_movimentos (quadro_id, pedido_id, referencia, tipo, de_status, para_status, descricao, detalhes, origem)
-       SELECT $1, x.id, x.titulo, 'criado', NULL, x.status, 'Nota de devolução trazida da tela Devolução (NF) do WMS', jsonb_build_object('nota_zen', x.origem_id), 'sistema'
+       SELECT $1, x.id, x.titulo, 'criado', NULL, x.status, 'Máquina da nota de devolução (Devolução (NF) do WMS, tag Estoque devolução)', jsonb_build_object('serial', x.origem_id), 'sistema'
          FROM jsonb_to_recordset($2::jsonb) AS x(id INTEGER, titulo TEXT, status TEXT, origem_id INTEGER)`,
       [qid, JSON.stringify(ins.rows)]).catch(e => console.error('[Quadros] movimentos devolução:', e.message));
   }

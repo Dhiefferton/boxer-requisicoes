@@ -223,7 +223,7 @@ function OrigemCard({ p, completo = false }) {
   return (
     <div className="space-y-1">
       {/* 18/12/2026: notas da Devolução (NF) do WMS não mostram a etiqueta "Veio de" */}
-      {p.origem_tela !== 'wms_devolucao' && (
+      {!['wms_devolucao', 'wms_devolucao_maq'].includes(p.origem_tela) && (
         <span className="inline-flex items-center gap-1 text-[10px] font-bold rounded-full px-2 py-0.5 text-sky-300 bg-sky-500/15 border border-sky-500/30">
           <CornerDownRight size={10} /> Veio de: {p.origem_nome || p.origem_tela}
         </span>
@@ -391,6 +391,29 @@ function useFaseQuadro({ p, cfg, colunas, svc, podeEditar, admin, servicoFotos, 
 }
 
 // Card do quadro: título, data, etiquetas, anexos e até 3 campos do formulário inicial
+// 18/12/2026: card de máquina da Devolução (NF) do WMS — layout "máquina em destaque" (um card por serial)
+function CorpoMaquinaDevolucao({ p }) {
+  const d = p.origem_dados || {};
+  const m = d.maquina || {}, n = d.nota || {}, pecas = Array.isArray(d.pecas) ? d.pecas : [];
+  return (
+    <>
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[10px] font-bold rounded-full px-2 py-0.5 bg-indigo-500/15 text-indigo-400">NF {n.numero || '—'}</span>
+        <span className="text-[10px] font-bold rounded-full px-2 py-0.5 bg-green-500/15 text-green-500">Recebida</span>
+      </div>
+      {n.cliente && <p className="font-semibold text-sm text-[var(--c-texto)] leading-snug">{n.cliente}</p>}
+      <div className="rounded-lg border border-green-500/30 bg-green-500/10 px-2.5 py-1.5">
+        <p className="font-mono text-base font-extrabold text-green-500 leading-tight">{m.serial}</p>
+        <p className="text-[11px] text-[var(--c-texto)]"><span className="font-bold text-[var(--c-destaque-claro)]">{m.sku}</span>{m.descricao ? ` · ${m.descricao}` : ''}</p>
+      </div>
+      {pecas.length > 0 && (
+        <p className="text-[11px] text-[var(--c-suave)]">+ {pecas.length} peça{pecas.length > 1 ? 's' : ''}: {pecas.slice(0, 3).map(x => `${x.sku || 's/ SKU'}${x.descricao ? ` ${String(x.descricao).slice(0, 28)}` : ''}`).join(' · ')}{pecas.length > 3 ? '…' : ''}</p>
+      )}
+      <p className="text-[11px] text-[var(--c-suave)] border-t border-dashed border-[var(--c-borda)] pt-1">Entrada da nota: <b className="text-[var(--c-texto)]">{n.entrada || '—'}</b></p>
+    </>
+  );
+}
+
 function CardQuadro({ p, cfg, movendo, podeArrastar, onAbrir, onArrastar, onFimArraste }) {
   const parar = (e) => e.stopPropagation();
   const valores = p.valores || {};
@@ -402,11 +425,13 @@ function CardQuadro({ p, cfg, movendo, podeArrastar, onAbrir, onArrastar, onFimA
       onDragStart={e => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(p.id)); onArrastar?.(); }}
       onDragEnd={() => onFimArraste?.()}
       className={`${movendo ? 'opacity-50 pointer-events-none ' : ''}p-3 rounded-xl border border-[var(--c-borda)] bg-[var(--c-superficie)] space-y-1.5 min-w-0 break-words cursor-pointer hover:border-[var(--c-borda-forte)] transition-colors`}>
+      {p.origem_tela === 'wms_devolucao_maq' && p.origem_dados?.maquina ? <CorpoMaquinaDevolucao p={p} /> : (<>
       <div className="flex items-start justify-between gap-2">
         <span className="font-semibold text-sm text-[var(--c-texto)]">{p.titulo}</span>
         <span className="text-[11px] text-[var(--c-suave)] shrink-0" title="Criado em">{fmtData(p.criado_em)}</span>
       </div>
       <OrigemCard p={p} />
+      </>)}
       <EtiquetasDoCard campos={cfg?.campos || []} valorDe={(id) => valores[id]} />
       {resumo.map(c => (
         <p key={c.id} className="text-[11px] text-[var(--c-suave)] truncate"><span className="text-[var(--c-texto)]">{c.rotulo}:</span> {valorLista(valores[c.id]).join(', ')}</p>
