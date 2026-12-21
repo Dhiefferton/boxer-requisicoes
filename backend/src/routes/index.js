@@ -67,7 +67,7 @@ import {
   excluirChave as excluirChaveApi, acessosDaChave,
 } from '../controllers/apiPublicaController.js';
 import { autenticar, exigirPerfil, exigirAdminOuSetor } from '../middlewares/auth.js';
-import { testarConexaoSankhya } from '../integrations/sankhyaGateway.js';
+import { testarConexaoSankhya, consultarSankhya } from '../integrations/sankhyaGateway.js';
 import {
   lerPainel, editarPainel, eu as euPainel, listarMeta as metaPainel, salvarMeta as salvarMetaPainel,
   lerBlocos as blocosPainel, apagarBlocos as apagarBlocosPainel, gravarBlocos as gravarBlocosPainel,
@@ -446,6 +446,17 @@ router.post('/logistica-cif/quadro-config/campos/:id/opcoes', ...cif, adicionarO
 
 // ── Integrações: chaves da API pública (só admin)
 // Sankhya (E2): teste de conexão — só admin, só leitura (autentica e lê empresas e locais de estoque)
+// 21/12/2026: consulta de LEITURA no Sankhya (admin) para montar as integrações (pedidos -> WMS etc.)
+// ?tipo=rest&caminho=/v1/vendas/pedidos&page=0   |   ?tipo=entidade&entidade=CabecalhoNota&criterio=...&campos=NUNOTA,CODTIPOPER&pagina=0
+router.get('/sankhya/consultar', autenticar, exigirPerfil('admin'), async (req, res) => {
+  const { tipo, caminho, entidade, criterio, campos, pagina, ...params } = req.query;
+  try {
+    const dados = await consultarSankhya({ tipo, caminho, params, entidade, criterio,
+      campos: String(campos || '').split(',').map(s => s.trim()).filter(Boolean), pagina: Number(pagina) || 0 });
+    res.json({ ok: true, dados });
+  } catch (e) { res.status(400).json({ ok: false, erro: e.message }); }
+});
+
 router.get('/sankhya/testar', autenticar, exigirPerfil('admin'), async (req, res, next) => {
   try { res.json(await testarConexaoSankhya()); } catch (err) { next(err); }
 });

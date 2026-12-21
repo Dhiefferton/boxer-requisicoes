@@ -136,3 +136,35 @@ export async function testarConexaoSankhya() {
   saida.ok = saida.etapas.length > 0 && saida.etapas.every(e => e.ok);
   return saida;
 }
+
+// ── Consulta de leitura para montar as integrações (21/12/2026) ──
+// Só leitura e só o que foi liberado na Autorização de Api para o INTEGRACAO.WMS.
+const REST_LIBERADOS = [/^\/v1\/empresas(\/[\w-]+)?$/, /^\/v1\/estoque\/locais(\/[\w-]+)?$/, /^\/v1\/vendas\/pedidos$/];
+const ENTIDADES_LIBERADAS = ['Empresa', 'CabecalhoNota', 'ItemNota', 'TipoOperacao', 'Produto'];
+
+/** Converte a resposta do CRUDServiceProvider.loadRecords em linhas { CAMPO: valor } */
+export function linhasDoLoadRecords(resp) {
+  const ent = resp?.entities || {};
+  const campos = [].concat(ent.metadata?.fields?.field || []).map(f => f.name);
+  const brutas = [].concat(ent.entity || []);
+  const linhas = brutas.map(e => Object.fromEntries(campos.map((c, i) => [c, e?.[`f${i}`]?.$ ?? null])));
+  return { linhas, total: Number(ent.total) || linhas.length, temMais: String(ent.hasMoreResult) === 'true', pagina: Number(ent.offsetPage) || 0 };
+}
+
+/** loadRecords de uma entidade liberada (critério na sintaxe do Sankhya, ex.: "this.TIPMOV = 'P'") */
+export async function sankhyaCarregar(entidade, { criterio = '', campos = [], pagina = 0 } = {}) {
+  if (!ENTIDADES_LIBERADAS.includes(entidade)) throw new Error(`Entidade ${entidade} não liberada para consulta`);
+  const dataSet = { rootEntity: entidade, includePresentationFields: 'N', offsetPage: String(pagina || 0) };
+  if (criterio) dataSet.criteria = { expression: { $: criterio } };
+  if (campos.length) dataSet.entity = { fieldset: { list: campos.join(',') } };
+  return linhasDoLoadRecords(await sankhyaServico('mge', 'CRUDServiceProvider.loadRecords', { dataSet }));
+}
+
+export async function consultarSankhya({ tipo, caminho, params = {}, entidade, criterio, campos, pagina }) {
+  if (tipo === 'rest') {
+    if (!REST_LIBERADOS.some(re => re.test(String(caminho || '')))) throw new Error('Caminho REST não liberado para consulta');
+    return sankhyaGet(caminho, params);
+  }
+  if (tipo === 'entidade') return sankhyaCarregar(entidade, { criterio, campos, pagina });
+  throw new Error('tipo deve ser rest ou entidade');
+}
