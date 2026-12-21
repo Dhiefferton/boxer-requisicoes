@@ -4,6 +4,7 @@ import { api } from '../api';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { useDefinirTitulo } from '../contexts/TituloPaginaContext.jsx';
 import { useRotulosStatus } from '../lib/rotulosStatus.js';
+import { emHomologacao } from '../../../lib/ambiente';
 
 const badgePorStatus = {
     aberto: { classe: 'accent', texto: 'Aberto' },
@@ -93,6 +94,19 @@ export default function Pedidos() {
     const inputFotoRef = useRef(null);
     const tipoFotoRef = useRef('separacao');
     const podeFotos = pode('pedidos.fotos_manuais');
+    // 21/12/2026 (homologação Sankhya): puxar os pedidos de venda confirmados e com Perfil de separação
+    const [puxandoSankhya, setPuxandoSankhya] = useState(false);
+    async function puxarSankhya() {
+        setPuxandoSankhya(true);
+        try {
+            const r = await api.post('/sankhya/importar-pedidos', {});
+            setMensagem(`Sankhya: ${r.encontrados} pedido(s) confirmado(s) com perfil; ${r.novos} novo(s) no WMS${r.ordens?.length ? ` (${r.ordens.join(', ')})` : ''}, ${r.ja_existiam} já existia(m).`
+                    + (r.avisos?.length ? ` Avisos: ${r.avisos.join(' | ')}` : ''));
+            buscarLista(); buscarResumo();
+        } catch (e) {
+            setMensagem(`Sankhya: ${e.message}`);
+        } finally { setPuxandoSankhya(false); }
+    }
 
     function buscarLista() {
         setCarregando(true);
@@ -469,6 +483,12 @@ export default function Pedidos() {
                 <button type="button" className="wms-toolbar-btn primary" title="Buscar" onClick={buscarLista} disabled={carregando}>
                     <RotateCw size={16} />
                 </button>
+                {emHomologacao() && (
+                    <button type="button" className="wms-toolbar-btn" title="Puxar do Sankhya os pedidos de venda confirmados e com Perfil de separação"
+                        onClick={puxarSankhya} disabled={puxandoSankhya} style={{ width: 'auto', padding: '0 12px', whiteSpace: 'nowrap', color: '#ea580c', fontWeight: 600 }}>
+                        <Download size={16} /> {puxandoSankhya ? 'Puxando...' : 'Puxar pedidos do Sankhya'}
+                    </button>
+                )}
             </div>
 
             {carregando ? (
