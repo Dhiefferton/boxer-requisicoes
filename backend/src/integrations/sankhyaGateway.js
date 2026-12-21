@@ -170,7 +170,7 @@ export async function consultarSankhya({ tipo, caminho, params = {}, entidade, c
 }
 
 // ── Gravação (21/12/2026): pedido de venda até ficar liberado para o WMS ──
-// Liberado para o 51 INTEGRACAO.WMS: POST /v1/vendas/pedidos, CACSP.confirmarNota, CACSP.excluirNotas.
+// Liberado para o 51 INTEGRACAO.WMS: POST /v1/vendas/pedidos, CACSP.incluirNota, CACSP.confirmarNota, CACSP.excluirNotas.
 
 /** POST na API REST (ex.: '/v1/vendas/pedidos') */
 export async function sankhyaPost(caminho, corpo) {
@@ -196,4 +196,16 @@ export function confirmarNotaSankhya(nunota) {
 /** Exclui notas/pedidos (só os criados pela integração, nos testes) */
 export function excluirNotasSankhya(nunotas) {
   return sankhyaServico('mgecom', 'CACSP.excluirNotas', { notas: { nota: [].concat(nunotas).map(n => ({ $: String(n) })) } });
+}
+
+/** Inclui nota/pedido pelo serviço CACSP.incluirNota (não precisa de nota modelo).
+ *  cabecalho/itens: { CAMPO: valor } -> formato { CAMPO: { $: valor } } do Sankhya. Retorna o NUNOTA. */
+export async function incluirNotaSankhya(cabecalho, itens) {
+  const fmt = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => [k, { $: String(v) }]));
+  const resp = await sankhyaServico('mgecom', 'CACSP.incluirNota', {
+    nota: { cabecalho: { NUNOTA: {}, ...fmt(cabecalho) }, itens: { INFORMARPRECO: 'True', item: itens.map(i => ({ NUNOTA: {}, ...fmt(i) })) } },
+  });
+  const nunota = Number(resp?.pk?.NUNOTA?.$ ?? resp?.pk?.NUNOTA);
+  if (!nunota) throw Object.assign(new Error(`O Sankhya não devolveu o NUNOTA: ${JSON.stringify(resp).slice(0, 300)}`), { resposta: resp });
+  return { nunota, resposta: resp };
 }

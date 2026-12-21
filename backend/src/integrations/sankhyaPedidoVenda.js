@@ -3,11 +3,12 @@
 // (21/12/2026). Usado pelas automações da Lojinha e do Orçamento (homologação Sankhya).
 // ============================================================
 // Liberado para o WMS = pedido confirmado (STATUSNOTA = 'L') e com Perfil de separação (AD_PERFILSP).
-// Passos: acha o cliente (Parceiro pelo CPF/CNPJ) -> POST /v1/vendas/pedidos (o Sankhya cria "a confirmar")
-// -> CACSP.confirmarNota -> confere no cabeçalho (STATUSNOTA e AD_PERFILSP).
-// Campos do cabeçalho que não estão na documentação podem ir pelo nome do dicionário (ex.: CODNAT, AD_PERFILSP).
+// Passos: acha o cliente (Parceiro pelo CPF/CNPJ) -> CACSP.incluirNota (o POST /v1/vendas/pedidos exige nota
+// modelo, que não existe para a TOP 1001) -> CACSP.confirmarNota -> confere no cabeçalho (STATUSNOTA e AD_PERFILSP).
+// Campos iguais ao pedido feito à mão no Portal de Vendas (95885): CODEMP 1, TOP 1001, CODTIPVENDA 15, CODPARC,
+// AD_PERFILSP; itens com CODPROD, QTDNEG, VLRUNIT, CODVOL, CODLOCALORIG 0.
 // ============================================================
-import { sankhyaPost, confirmarNotaSankhya, sankhyaCarregar } from './sankhyaGateway.js';
+import { incluirNotaSankhya, confirmarNotaSankhya, sankhyaCarregar } from './sankhyaGateway.js';
 
 // Opções do campo "Perfil de separação" (AD_PERFILSP) no Sankhya
 export const PERFIL_SEPARACAO = {
@@ -44,28 +45,24 @@ export async function lerCabecalhoPedido(nunota) {
  * perfil: 'LOJINHA' | 'ORCAMENTO' | ... (ou o número 1001..1011)
  * extras: campos do cabeçalho pelo dicionário (ex.: { CODTIPVENDA: 11, CODNAT: 1010101 })
  */
-export async function criarPedidoVendaSankhya({ codigoCliente, documento, perfil, itens, observacao, codigoVendedor,
-  codigoEmpresa = 1, codigoTipoOperacao = 1001, notaModelo, extras = {}, confirmar = true } = {}) {
+export async function criarPedidoVendaSankhya({ codigoCliente, documento, perfil, itens, observacao, codigoVendedor = 0,
+  codigoEmpresa = 1, codigoTipoOperacao = 1001, codigoTipoNegociacao = 15, extras = {}, confirmar = true } = {}) {
   const codPerfil = typeof perfil === 'number' ? perfil : PERFIL_SEPARACAO[String(perfil || '').toUpperCase()];
   if (!codPerfil) throw new Error(`Perfil de separação inválido: ${perfil}`);
   if (!Array.isArray(itens) || !itens.length) throw new Error('Pedido sem itens');
   const cliente = codigoCliente ? { codigo: Number(codigoCliente) } : await parceiroPorDocumento(documento);
-  const { data, hora } = agoraSP();
-  const corpo = {
-    ...(notaModelo ? { notaModelo: Number(notaModelo) } : {}),
-    codigoEmpresa: Number(codigoEmpresa),
-    codigoCliente: cliente.codigo,
-    ...(codigoVendedor ? { codigoVendedor: Number(codigoVendedor) } : {}),
-    data, hora,
-    ...(observacao ? { observacao: String(observacao).slice(0, 4000) } : {}),
-    CODTIPOPER: Number(codigoTipoOperacao),
-    AD_PERFILSP: codPerfil,
+  const { data } = agoraSP();
+  const cabecalho = {
+    CODEMP: Number(codigoEmpresa), TIPMOV: 'P', CODTIPOPER: Number(codigoTipoOperacao), CODTIPVENDA: Number(codigoTipoNegociacao),
+    CODPARC: cliente.codigo, CODVEND: Number(codigoVendedor) || 0, DTNEG: data, AD_PERFILSP: codPerfil,
+    ...(observacao ? { OBSERVACAO: String(observacao).slice(0, 4000) } : {}),
     ...extras,
-    itens: itens.map(i => ({ codigoProduto: Number(i.codigoProduto), quantidade: Number(i.quantidade), valorUnitario: Number(i.valorUnitario) })),
   };
-  const resp = await sankhyaPost('/v1/vendas/pedidos', corpo);
-  const nunota = Number(resp?.retorno?.codigoPedido || resp?.codigoPedido || resp?.codigoNota);
-  if (!nunota) throw Object.assign(new Error(`O Sankhya não devolveu o código do pedido: ${JSON.stringify(resp).slice(0, 300)}`), { resposta: resp });
+  const linhas = itens.map(i => ({
+    CODPROD: Number(i.codigoProduto), QTDNEG: Number(i.quantidade), VLRUNIT: Number(i.valorUnitario),
+    CODVOL: i.unidade || 'UN', CODLOCALORIG: i.local ?? 0, PERCDESC: Number(i.percentualDesconto) || 0,
+  }));
+  const { nunota, resposta } = await incluirNotaSankhya(cabecalho, linhas);
   let confirmacao = null;
   if (confirmar) confirmacao = await confirmarNotaSankhya(nunota);
   const cab = await lerCabecalhoPedido(nunota).catch(() => null);
@@ -73,5 +70,5 @@ export async function criarPedidoVendaSankhya({ codigoCliente, documento, perfil
   if (cab && confirmar && cab.STATUSNOTA !== 'L') avisos.push(`pedido não ficou confirmado (STATUSNOTA ${cab.STATUSNOTA})`);
   if (cab && Number(cab.AD_PERFILSP) !== codPerfil) avisos.push(`Perfil de separação não gravou (AD_PERFILSP ${cab.AD_PERFILSP ?? 'vazio'})`);
   return { nunota, numero: cab?.NUMNOTA || null, cliente, liberadoWms: !!cab && cab.STATUSNOTA === 'L' && Number(cab.AD_PERFILSP) === codPerfil,
-    cabecalho: cab, avisos, resposta: resp, confirmacao };
+    cabecalho: cab, avisos, resposta, confirmacao };
 }
