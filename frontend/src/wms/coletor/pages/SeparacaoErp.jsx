@@ -51,10 +51,13 @@ function TagAlmoxConcluido({ ativo }) {
 }
 
 // 25/11/2026: pedido com peças do almoxarifado mostra "<perfil>/Almoxarifado" em amarelo.
+// 21/12/2026 (correção do Dhiefferton): só a EXPEDIÇÃO com peças do almoxarifado fica "Expedição/Almoxarifado";
+// os outros perfis (Suporte, Orçamento...) mostram só o nome do perfil, e o filtro "Almoxarifado" traz só esses.
+const ehExpedicaoComAlmox = (p) => !!p?.precisa_duas_vias && p?.perfil_separacao_codigo === 'EXPEDICAO';
 function SeloPerfil({ codigo, temAlmox }) {
     const rotulo = seloPerfil(codigo);
     if (!rotulo) return null;
-    if (!temAlmox) return <span className="badge neutro" style={{ fontSize: 11 }}>{rotulo}</span>;
+    if (!temAlmox || codigo !== 'EXPEDICAO') return <span className="badge neutro" style={{ fontSize: 11 }}>{rotulo}</span>;
     return (
         <span
             className="badge"
@@ -614,10 +617,10 @@ export default function SeparacaoErp() {
         // Opções do filtro de perfil: os perfis que aparecem na fila + "Almoxarifado" (pedidos com peças do almoxarifado)
         const perfisNaFila = [...new Set((fila || []).map((p) => p.perfil_separacao_codigo).filter(Boolean))]
             .sort((a, b) => (seloPerfil(a) || '').localeCompare(seloPerfil(b) || ''));
-        const temAlmoxNaFila = (fila || []).some((p) => p.precisa_duas_vias);
+        const temAlmoxNaFila = (fila || []).some(ehExpedicaoComAlmox);
         const passaPerfil = (p) => {
             if (!filtroPerfil) return true;
-            if (filtroPerfil === '__ALMOX__') return !!p.precisa_duas_vias;
+            if (filtroPerfil === '__ALMOX__') return ehExpedicaoComAlmox(p);
             return p.perfil_separacao_codigo === filtroPerfil;
         };
         const filaFiltrada = fila
@@ -660,7 +663,7 @@ export default function SeparacaoErp() {
                         {filtroPerfil && filtroPerfil !== '__ALMOX__' && !perfisNaFila.includes(filtroPerfil) && (
                             <option value={filtroPerfil}>{seloPerfil(filtroPerfil)}</option>
                         )}
-                        {(temAlmoxNaFila || filtroPerfil === '__ALMOX__') && <option value="__ALMOX__">Almoxarifado</option>}
+                        {(temAlmoxNaFila || filtroPerfil === '__ALMOX__') && <option value="__ALMOX__">Expedição/Almoxarifado</option>}
                     </select>
                 </div>
 
