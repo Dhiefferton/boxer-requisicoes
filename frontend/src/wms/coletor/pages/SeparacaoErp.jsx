@@ -52,8 +52,7 @@ function TagAlmoxConcluido({ ativo }) {
 
 // 25/11/2026: pedido com peças do almoxarifado mostra "<perfil>/Almoxarifado" em amarelo.
 // 21/12/2026 (correção do Dhiefferton): só a EXPEDIÇÃO com peças do almoxarifado fica "Expedição/Almoxarifado";
-// os outros perfis (Suporte, Orçamento...) mostram só o nome do perfil, e o filtro "Almoxarifado" traz só esses.
-const ehExpedicaoComAlmox = (p) => !!p?.precisa_duas_vias && p?.perfil_separacao_codigo === 'EXPEDICAO';
+// os outros perfis (Suporte, Orçamento...) mostram só o nome do perfil. O filtro Expedição traz as duas.
 function SeloPerfil({ codigo, temAlmox }) {
     const rotulo = seloPerfil(codigo);
     if (!rotulo) return null;
@@ -85,7 +84,7 @@ export default function SeparacaoErp() {
     const [fila, setFila] = useState(null);
     const [filtro, setFiltro] = useState('');
     // Filtro por perfil de separação (Expedição, Baixa de estoque, Almoxarifado…): fica lembrado no coletor
-    const [filtroPerfil, setFiltroPerfilState] = useState(() => { try { return localStorage.getItem('sep_filtro_perfil') || ''; } catch { return ''; } });
+    const [filtroPerfil, setFiltroPerfilState] = useState(() => { try { const f = localStorage.getItem('sep_filtro_perfil') || ''; return f === '__ALMOX__' ? 'EXPEDICAO' : f; } catch { return ''; } });
     const setFiltroPerfil = (v) => { setFiltroPerfilState(v); try { localStorage.setItem('sep_filtro_perfil', v); } catch { /* sem storage */ } };
     const [pedido, setPedido] = useState(null);
     const [carregando, setCarregando] = useState(false);
@@ -617,11 +616,9 @@ export default function SeparacaoErp() {
         // Opções do filtro de perfil: os perfis que aparecem na fila + "Almoxarifado" (pedidos com peças do almoxarifado)
         const perfisNaFila = [...new Set((fila || []).map((p) => p.perfil_separacao_codigo).filter(Boolean))]
             .sort((a, b) => (seloPerfil(a) || '').localeCompare(seloPerfil(b) || ''));
-        const temAlmoxNaFila = (fila || []).some(ehExpedicaoComAlmox);
         const passaPerfil = (p) => {
             if (!filtroPerfil) return true;
-            if (filtroPerfil === '__ALMOX__') return ehExpedicaoComAlmox(p);
-            return p.perfil_separacao_codigo === filtroPerfil;
+                        return p.perfil_separacao_codigo === filtroPerfil;
         };
         const filaFiltrada = fila
             ? fila.filter((p) => p.numero_erp.toLowerCase().includes(filtro.trim().toLowerCase()) && passaPerfil(p))
@@ -663,7 +660,6 @@ export default function SeparacaoErp() {
                         {filtroPerfil && filtroPerfil !== '__ALMOX__' && !perfisNaFila.includes(filtroPerfil) && (
                             <option value={filtroPerfil}>{seloPerfil(filtroPerfil)}</option>
                         )}
-                        {(temAlmoxNaFila || filtroPerfil === '__ALMOX__') && <option value="__ALMOX__">Expedição/Almoxarifado</option>}
                     </select>
                 </div>
 
