@@ -87,7 +87,7 @@ export async function abrirComLogin(item, url) {
   let destino = url;
   try {
     const { default: api } = await import('../services/api');
-    const { data } = await api.post('/sso/codigo', { destino: item.base }, { timeout: 15000 });
+    const { data } = await api.post('/sso/codigo', { destino: item.base }, { timeout: 15000, semAmbiente: true });
     const u = new URL(url);
     if (data?.codigo) u.searchParams.set('sso', data.codigo);
     if (data?.token_hash) u.searchParams.set('sso_th', data.token_hash);

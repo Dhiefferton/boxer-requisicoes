@@ -4,7 +4,7 @@
 import apiOperacoes from '../services/api';
 
 export async function codigoSsoOperacoes() {
-    const { data } = await apiOperacoes.post('/sso/codigo', { destino: 'wms' }, { timeout: 15000 });
+    const { data } = await apiOperacoes.post('/sso/codigo', { destino: 'wms' }, { timeout: 15000, semAmbiente: true });
     if (!data?.codigo) throw new Error(data?.motivo || 'Login único do WMS indisponível.');
     return data.codigo;
 }

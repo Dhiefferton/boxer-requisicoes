@@ -17,7 +17,9 @@ const api = axios.create({
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem('boxer_token');
   if (token) config.headers.Authorization = `Bearer ${token}`;
-  Object.assign(config.headers, cabecalhoAmbiente()); // homologação (Sankhya)
+  // homologação (Sankhya). 21/12/2026: o código do login único (SSO) é sempre da produção — o WMS troca
+  // o código no servidor do Operações sem o cabeçalho, então ele não pode ficar no banco de teste.
+  if (!config.semAmbiente) Object.assign(config.headers, cabecalhoAmbiente());
   return config;
 });
 
