@@ -140,7 +140,7 @@ export async function testarConexaoSankhya() {
 // ── Consulta de leitura para montar as integrações (21/12/2026) ──
 // Só leitura e só o que foi liberado na Autorização de Api para o INTEGRACAO.WMS.
 const REST_LIBERADOS = [/^\/v1\/empresas(\/[\w-]+)?$/, /^\/v1\/estoque\/locais(\/[\w-]+)?$/, /^\/v1\/vendas\/pedidos$/];
-const ENTIDADES_LIBERADAS = ['Empresa', 'CabecalhoNota', 'ItemNota', 'TipoOperacao', 'Produto'];
+const ENTIDADES_LIBERADAS = ['Empresa', 'CabecalhoNota', 'ItemNota', 'TipoOperacao', 'Produto', 'Parceiro'];
 
 /** Converte a resposta do CRUDServiceProvider.loadRecords em linhas { CAMPO: valor } */
 export function linhasDoLoadRecords(resp) {
@@ -167,4 +167,33 @@ export async function consultarSankhya({ tipo, caminho, params = {}, entidade, c
   }
   if (tipo === 'entidade') return sankhyaCarregar(entidade, { criterio, campos, pagina });
   throw new Error('tipo deve ser rest ou entidade');
+}
+
+// ── Gravação (21/12/2026): pedido de venda até ficar liberado para o WMS ──
+// Liberado para o 51 INTEGRACAO.WMS: POST /v1/vendas/pedidos, CACSP.confirmarNota, CACSP.excluirNotas.
+
+/** POST na API REST (ex.: '/v1/vendas/pedidos') */
+export async function sankhyaPost(caminho, corpo) {
+  const url = `${base()}${caminho}`;
+  const r = await comToken((token) => comTempo(url, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify(corpo),
+  }, 30000));
+  const dados = await lerResposta(r);
+  if (!r.ok) throw erroSankhya(`POST ${caminho}`, r.status, dados);
+  return dados;
+}
+
+/** Confirma a nota/pedido (Confirmada = Sim) */
+export function confirmarNotaSankhya(nunota) {
+  return sankhyaServico('mgecom', 'CACSP.confirmarNota', {
+    nota: { confirmacaoCentralNota: 'true', ehPedidoWeb: 'false', atualizaPrecoItemPedCompra: 'false',
+      ownerServiceCall: 'CentralNotas_CentralNotas_0', NUNOTA: { $: String(nunota) } },
+  });
+}
+
+/** Exclui notas/pedidos (só os criados pela integração, nos testes) */
+export function excluirNotasSankhya(nunotas) {
+  return sankhyaServico('mgecom', 'CACSP.excluirNotas', { notas: { nota: [].concat(nunotas).map(n => ({ $: String(n) })) } });
 }

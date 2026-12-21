@@ -67,7 +67,8 @@ import {
   excluirChave as excluirChaveApi, acessosDaChave,
 } from '../controllers/apiPublicaController.js';
 import { autenticar, exigirPerfil, exigirAdminOuSetor } from '../middlewares/auth.js';
-import { testarConexaoSankhya, consultarSankhya } from '../integrations/sankhyaGateway.js';
+import { testarConexaoSankhya, consultarSankhya, sankhyaPost, confirmarNotaSankhya, excluirNotasSankhya } from '../integrations/sankhyaGateway.js';
+import { criarPedidoVendaSankhya, lerCabecalhoPedido } from '../integrations/sankhyaPedidoVenda.js';
 import {
   lerPainel, editarPainel, eu as euPainel, listarMeta as metaPainel, salvarMeta as salvarMetaPainel,
   lerBlocos as blocosPainel, apagarBlocos as apagarBlocosPainel, gravarBlocos as gravarBlocosPainel,
@@ -455,6 +456,24 @@ router.get('/sankhya/consultar', autenticar, exigirPerfil('admin'), async (req, 
       campos: String(campos || '').split(',').map(s => s.trim()).filter(Boolean), pagina: Number(pagina) || 0 });
     res.json({ ok: true, dados });
   } catch (e) { res.status(400).json({ ok: false, erro: e.message }); }
+});
+
+// 21/12/2026: pedido de venda no Sankhya até ficar liberado para o WMS (admin; base de produção do Sankhya!)
+// { acao: 'criarPedido', ...dados de criarPedidoVendaSankhya } | { acao: 'incluirBruto', corpo } | { acao: 'confirmar', nunota }
+// | { acao: 'ler', nunota } | { acao: 'excluir', nunota }
+router.post('/sankhya/pedido-venda', autenticar, exigirPerfil('admin'), async (req, res) => {
+  const { acao, nunota, corpo, ...dados } = req.body || {};
+  try {
+    let r;
+    if (acao === 'criarPedido') r = await criarPedidoVendaSankhya(dados);
+    else if (acao === 'incluirBruto') r = await sankhyaPost('/v1/vendas/pedidos', corpo || {});
+    else if (acao === 'confirmar') r = await confirmarNotaSankhya(nunota);
+    else if (acao === 'ler') r = await lerCabecalhoPedido(nunota);
+    else if (acao === 'excluir') r = await excluirNotasSankhya(nunota);
+    else return res.status(400).json({ ok: false, erro: 'acao inválida' });
+    console.log(`[Sankhya] pedido-venda ${acao} por ${req.usuario?.nome}:`, JSON.stringify(r).slice(0, 300));
+    res.json({ ok: true, dados: r });
+  } catch (e) { res.status(400).json({ ok: false, erro: e.message, corpo: e.corpo || e.resposta || null }); }
 });
 
 router.get('/sankhya/testar', autenticar, exigirPerfil('admin'), async (req, res, next) => {
