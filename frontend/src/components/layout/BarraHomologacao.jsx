@@ -20,25 +20,25 @@ function TesteSankhya() {
   }
   return (
     <>
-      <button onClick={testar} disabled={rodando} className="px-2.5 py-1 rounded-lg border border-orange-400/60 text-orange-200 font-medium hover:bg-orange-500/20 inline-flex items-center gap-1.5 disabled:opacity-50">
+      <button onClick={testar} disabled={rodando} className="px-2.5 py-1 rounded-lg border border-orange-500 text-orange-600 bg-[var(--c-superficie)] font-medium hover:bg-orange-500/10 inline-flex items-center gap-1.5 disabled:opacity-50">
         <PlugZap size={13} />{rodando ? 'Testando…' : 'Testar conexão Sankhya'}
       </button>
       {res && (
-        <div className="w-full mt-2 rounded-lg bg-black/20 p-2 text-[11px] text-orange-100 space-y-1">
+        <div className="w-full mt-2 rounded-lg border border-[var(--c-borda)] bg-[var(--c-superficie)] p-2.5 text-xs text-[var(--c-texto)] space-y-1.5">
           <div className="flex items-center gap-1.5 font-semibold">
-            {res.ok ? <CheckCircle2 size={13} className="text-green-400" /> : <XCircle size={13} className="text-red-400" />}
+            {res.ok ? <CheckCircle2 size={13} className="text-green-600" /> : <XCircle size={13} className="text-red-600" />}
             {res.configurado === false ? `Sankhya não configurado na Vercel (faltam: ${(res.faltam || []).join(', ')})` : res.ok ? 'Conectado ao Sankhya' : 'Falhou'}
-            {res.base && <span className="font-normal opacity-70">· {res.base}</span>}
+            {res.base && <span className="font-normal text-[var(--c-suave)]">· {res.base}</span>}
             <button onClick={() => setRes(null)} className="ml-auto opacity-70 hover:opacity-100"><X size={12} /></button>
           </div>
           {(res.etapas || []).map((e, i) => (
             <div key={i}>
-              <span className={e.ok ? 'text-green-300' : 'text-red-300'}>{e.ok ? '✓' : '✗'} {e.nome}</span>
-              {e.ms != null && <span className="opacity-60"> · {e.ms} ms</span>}
-              {e.erro && <div className="text-red-200 break-words">{e.erro}</div>}
-              {e.total_na_pagina != null && <span className="opacity-80"> · {e.total_na_pagina} registro(s)</span>}
-              {e.exemplo && <pre className="mt-0.5 max-h-40 overflow-auto whitespace-pre-wrap break-all opacity-80">{JSON.stringify(e.exemplo, null, 1)}</pre>}
-              {e.resposta && <pre className="mt-0.5 max-h-40 overflow-auto whitespace-pre-wrap break-all opacity-80">{JSON.stringify(e.resposta, null, 1)}</pre>}
+              <span className={e.ok ? 'text-green-600 font-medium' : 'text-red-600 font-medium'}>{e.ok ? '✓' : '✗'} {e.nome}</span>
+              {e.ms != null && <span className="text-[var(--c-suave)]"> · {e.ms} ms</span>}
+              {e.erro && <div className="text-red-600 break-words">{e.erro}</div>}
+              {e.total_na_pagina != null && <span className="text-[var(--c-suave)]"> · {e.total_na_pagina} registro(s)</span>}
+              {e.exemplo && <pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-all rounded-md border border-[var(--c-borda)] bg-[var(--c-fundo)] p-2 font-mono text-[11px] text-[var(--c-texto)]">{JSON.stringify(e.exemplo, null, 1)}</pre>}
+              {e.resposta && <pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-all rounded-md border border-[var(--c-borda)] bg-[var(--c-fundo)] p-2 font-mono text-[11px] text-[var(--c-texto)]">{JSON.stringify(e.resposta, null, 1)}</pre>}
             </div>
           ))}
         </div>
