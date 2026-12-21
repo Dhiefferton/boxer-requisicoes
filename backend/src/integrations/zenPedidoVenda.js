@@ -21,6 +21,9 @@
 // ============================================================
 
 import * as erp from '../erp/index.js'; // camada única do ERP (cadastros)
+import { emHomologacao } from '../config/tenant.js';
+import { query } from '../config/db.js';
+import { criarPedidoVendaSankhya, lerCabecalhoPedido } from './sankhyaPedidoVenda.js';
 
 const ZEN_TENANT   = 'boxer';
 
@@ -167,6 +170,9 @@ function montarObservacoes(pedido) {
 export async function criarPedidoVendaZen(pedido) {
   const itens = (pedido.itens || []).filter(i => i.codigo && Number(i.quantidade) > 0);
   if (itens.length === 0) throw new Error('Pedido sem peças com código e quantidade.');
+  // 21/12/2026: na HOMOLOGAÇÃO o ERP é o Sankhya — o pedido de venda nasce lá, confirmado e com Perfil de
+  // separação ORCAMENTO (fica liberado para o WMS puxar). O "número da ordem" passa a ser o NUNOTA.
+  if (emHomologacao()) return criarPedidoOrcamentoSankhya(pedido, itens);
 
   let zenPedidoId = pedido.zen_pedido_id;
 
@@ -1093,4 +1099,29 @@ export async function atualizarItensPedidoZen(pedido) {
 
   const novo = await criarPedidoVendaZen({ ...pedido, zen_pedido_id: saleId, itens: [...desejados.values()] });
   return { zenPedidoId: saleId, ordemSeparacaoId: novo.ordemSeparacaoId, adicionados, removidos, alterados };
+}
+
+// ── Homologação Sankhya (21/12/2026) ──
+// O NUNOTA fica em pedidos_orcamento.sankhya_nunota (coluna só usada na homologação; o zen_pedido_id copiado
+// da produção é do Zen e não serve para o Sankhya). Se o card já tem pedido no Sankhya, não cria outro.
+let colunaSankhyaOk = false;
+async function criarPedidoOrcamentoSankhya(pedido, itens) {
+  if (!colunaSankhyaOk) {
+    await query(`ALTER TABLE pedidos_orcamento ADD COLUMN IF NOT EXISTS sankhya_nunota BIGINT`);
+    colunaSankhyaOk = true;
+  }
+  const atual = (await query(`SELECT sankhya_nunota FROM pedidos_orcamento WHERE id = $1`, [pedido.id])).rows[0]?.sankhya_nunota;
+  if (atual) {
+    const cab = await lerCabecalhoPedido(atual).catch(() => null);
+    if (cab) return { zenPedidoId: Number(atual), ordemSeparacaoId: Number(atual), itensIncluidos: 0, criadoAgora: false, sankhya: cab };
+  }
+  const r = await criarPedidoVendaSankhya({
+    documento: pedido.cliente_cnpj,
+    perfil: 'ORCAMENTO',
+    observacao: [`ORÇAMENTO #${pedido.numero_pedido || pedido.id}`, montarObservacoes(pedido)].filter(Boolean).join('\n'),
+    itens: itens.map(i => ({ codigoProduto: i.codigo, quantidade: i.quantidade, valorUnitario: Number(i.valor_unitario) || 0 })),
+  });
+  await query(`UPDATE pedidos_orcamento SET sankhya_nunota = $2 WHERE id = $1`, [pedido.id, r.nunota]);
+  if (!r.liberadoWms) throw Object.assign(new Error(`Sankhya: pedido ${r.nunota} criado, mas ${r.avisos.join('; ') || 'não ficou liberado'}`), { zenPedidoId: r.nunota });
+  return { zenPedidoId: r.nunota, ordemSeparacaoId: r.nunota, itensIncluidos: itens.length, criadoAgora: true, sankhya: r.cabecalho };
 }
