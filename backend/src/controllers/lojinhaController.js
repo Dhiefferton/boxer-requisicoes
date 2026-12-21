@@ -97,6 +97,7 @@ export function garantirEstrutura() {
       ALTER TABLE lojinha_boxer_pedidos ADD COLUMN IF NOT EXISTS zen_ordem_separacao_id INTEGER;
       ALTER TABLE lojinha_boxer_pedidos ADD COLUMN IF NOT EXISTS zen_cfop VARCHAR(10);
       ALTER TABLE lojinha_boxer_pedidos ADD COLUMN IF NOT EXISTS zen_erro TEXT;
+      ALTER TABLE lojinha_boxer_pedidos ADD COLUMN IF NOT EXISTS zen_enviando_em TIMESTAMPTZ;
       ALTER TABLE lojinha_boxer_pedidos ADD COLUMN IF NOT EXISTS qtd_cards INTEGER;
       ALTER TABLE lojinha_boxer_pedidos ADD COLUMN IF NOT EXISTS pipefy_cards JSONB NOT NULL DEFAULT '[]';
       ALTER TABLE lojinha_boxer_pedidos ADD COLUMN IF NOT EXISTS pipefy_erro TEXT;
@@ -185,8 +186,31 @@ export async function configLojinha(req, res) {
   res.json({ tipos_envio: TIPOS_ENVIO, transportadoras: TRANSPORTADORAS, avisos_uf: AVISOS_UF, vendedoras, erro_vendedoras: erroVendedoras });
 }
 
-// Cria o pedido no Zen e grava o resultado (nunca lança erro)
+// Cria o pedido no Zen e grava o resultado (só lança erro quando outra pessoa já está criando o mesmo pedido)
+// 21/12/2026: trava por pedido — dois cliques ao mesmo tempo (ex.: pedido 11829, ordens 54784 e 54785)
+// criavam DOIS pedidos de venda no Zen. Agora só uma chamada por vez cria, e o ID do pedido de venda
+// é gravado logo depois de criado o cabeçalho (se a chamada cair no meio, a próxima continua o mesmo pedido).
 async function enviarZen(pedido, usuario = null) {
+  const trava = await query(
+    `UPDATE lojinha_boxer_pedidos SET zen_enviando_em = NOW()
+      WHERE id = $1 AND (zen_enviando_em IS NULL OR zen_enviando_em < NOW() - INTERVAL '5 minutes') RETURNING *`, [pedido.id]);
+  if (!trava.rows[0]) {
+    const e = new Error('Este pedido já está sendo criado no Zen agora (outro clique ou outra pessoa). Aguarde um minuto e atualize a tela.');
+    e.status = 409; throw e;
+  }
+  pedido = { ...pedido, ...trava.rows[0] };
+  if (pedido.zen_ordem_separacao_id) {
+    await query(`UPDATE lojinha_boxer_pedidos SET zen_enviando_em = NULL WHERE id = $1`, [pedido.id]);
+    return pedido;
+  }
+  try {
+    return await enviarZenTravado(pedido, usuario);
+  } finally {
+    await query(`UPDATE lojinha_boxer_pedidos SET zen_enviando_em = NULL WHERE id = $1`, [pedido.id]).catch(() => {});
+  }
+}
+
+async function enviarZenTravado(pedido, usuario = null) {
   try {
     // Pedidos antigos sem o ID da vendedora: acha pelo nome
     if (!pedido.vendedora_id_zen && pedido.vendedora) {
@@ -197,7 +221,10 @@ async function enviarZen(pedido, usuario = null) {
         await query(`UPDATE lojinha_boxer_pedidos SET vendedora_id_zen = $2 WHERE id = $1`, [pedido.id, achadas[0].id]);
       }
     }
-    const z = await criarPedidoLojinhaZen(pedido);
+    const z = await criarPedidoLojinhaZen(pedido, {
+      // grava o ID do pedido de venda assim que o cabeçalho é criado no Zen
+      aoCriarCabecalho: (id) => query(`UPDATE lojinha_boxer_pedidos SET zen_pedido_id = $2 WHERE id = $1`, [pedido.id, id]),
+    });
     const r = await query(
       `UPDATE lojinha_boxer_pedidos SET zen_pedido_id = $2, zen_ordem_separacao_id = $3, zen_cfop = $4, zen_erro = NULL,
               status = 'liberacao', qtd_cards = $5
@@ -287,7 +314,10 @@ export async function reenviarZenLojinha(req, res, next) {
     // Lojinha Faturada: o pedido já existe no Zen — só liga a ordem de separação
     if (p.origem === 'zen' && p.zen_pedido_id) return res.json({ pedido: await ligarVendaZen(p, req.usuario) });
     res.json({ pedido: await enviarZen(p, req.usuario) });
-  } catch (err) { next(err); }
+  } catch (err) {
+    if (err.status === 409) return res.status(409).json({ erro: err.message });
+    next(err);
+  }
 }
 
 // GET /lojinha/cliente?documento=...

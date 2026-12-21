@@ -248,7 +248,7 @@ export async function descontarImpostosPorFora(zenPedidoId, alvos) {
   return { desconto: r2(finais.reduce((t, i) => t + Number(i.discountValue || 0), 0)), total: r2(finais.reduce((t, i) => t + Number(i.totalValue || 0), 0)) };
 }
 
-export async function criarPedidoLojinhaZen(pedido) {
+export async function criarPedidoLojinhaZen(pedido, { aoCriarCabecalho = null } = {}) {
   if (!pedido.vendedora_id_zen) throw new Error('Vendedora sem cadastro no Zen.');
   const itens = calcularItens(pedido);
   if (!itens.length) throw new Error('Pedido sem produtos.');
@@ -289,6 +289,7 @@ export async function criarPedidoLojinhaZen(pedido) {
     });
     zenPedidoId = venda?.id;
     if (!zenPedidoId) throw new Error('O Zen não devolveu o ID do pedido.');
+    if (aoCriarCabecalho) await aoCriarCabecalho(zenPedidoId);
   }
   resultado.zenPedidoId = zenPedidoId;
 
