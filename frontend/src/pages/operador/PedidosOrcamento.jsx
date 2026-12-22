@@ -82,6 +82,22 @@ function formatarData(iso) {
   return new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' });
 }
 
+// Erro ao mover: quando o servidor não devolveu resposta (conexão caiu / demorou), confere se o card
+// já foi para a coluna — criar e confirmar o pedido no ERP às vezes termina depois. Só avisa se não foi.
+async function avisarErroMover(err, id, destino) {
+  const msg = err?.response?.data?.erro;
+  if (msg) { alert(msg); return; }
+  for (let i = 0; i < 4; i++) {
+    try {
+      const { data } = await pedidosOrcamentoService.listar();
+      const p = (data?.pedidos || []).find(x => x.id === id);
+      if (p && p.status !== undefined && (p.status === destino || (destino === 'solicitacao' && p.status === 'separando'))) return;
+    } catch { /* tenta de novo */ }
+    await new Promise(r => setTimeout(r, 5000));
+  }
+  alert(err?.response ? `Erro ao mover (código ${err.response.status}).` : 'O servidor não respondeu a tempo. Atualize a tela e confira se o card mudou de coluna antes de tentar de novo.');
+}
+
 export default function PedidosOrcamento() {
   const { usuario } = useAuth();
   const podeEditar = podeEditarOrcamentos(usuario); // senão: somente visualização
@@ -388,7 +404,7 @@ export function CardPedido({ pedido, abrirAoCarregar = false, onAtualizar, podeE
     if (avisoZen && !confirm(`Mover este card para "${destino?.titulo || status}"?${avisoZen}${avisoCampos}`)) return;
     setMovendoPara(true);
     try { await pedidosOrcamentoService.mover(pedido.id, status); onAtualizar(); }
-    catch (err) { alert(err.response?.data?.erro || 'Erro ao mover.'); onAtualizar(); }
+    catch (err) { await avisarErroMover(err, pedido.id, status); onAtualizar(); }
     finally { setMovendoPara(false); }
   }
 
@@ -397,7 +413,7 @@ export function CardPedido({ pedido, abrirAoCarregar = false, onAtualizar, podeE
     try {
       await pedidosOrcamentoService.mover(pedido.id, proxima.status);
       onAtualizar();
-    } catch (err) { alert(err.response?.data?.erro || 'Erro ao mover.'); onAtualizar(); }
+    } catch (err) { await avisarErroMover(err, pedido.id, proxima.status); onAtualizar(); }
     finally { setMudando(false); }
   }
 
