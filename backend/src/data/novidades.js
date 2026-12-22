@@ -12,6 +12,15 @@
 // ============================================================
 export const NOVIDADES = [
   {
+    chave: '2026-12-22-campos-nome-pelo-login',
+    tipo: 'novidade',
+    tela: null,
+    titulo: 'Campos de nome preenchidos pelo login',
+    texto: 'Os campos em que cada um colocava o próprio nome agora são preenchidos pelo sistema com quem está logado, e ficam travados (🔒): Técnico, Entregue por, Responsável Validação, Quem fez o pacote?, Conferente, Lista de colaboradores, Responsável pelo caso, Quem solicitou? e Responsável. Vale em Orçamentos, Lojinha, Logística CIF, SAC, Agenda, CRM e Devoluções. O nome é gravado quando a pessoa tira o card da coluna do campo (no formulário inicial, quando cria o card). Campo que já tinha nome continua com ele.',
+    como_usar: 'Não precisa fazer nada: mova o card normalmente e o seu nome entra no campo. Admin: em Configurar › campo, a caixa "Preencher com quem está logado" liga ou desliga isso em cada campo.',
+    link: null,
+  },
+  {
     chave: '2026-12-18-devolucoes-notas-wms',
     tipo: 'novidade',
     tela: 'quadro_5',

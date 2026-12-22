@@ -17,6 +17,7 @@ import { copiarParaTelas } from './quadrosController.js';
 import { buscarClienteZen, excluirPedidoVendaZen, consultarOrdemSeparacao, documentosZen } from '../integrations/zenPedidoVenda.js';
 import { PIPEFY_ATIVO } from '../integrations/pipefyService.js';
 import { criarConfigQuadro, exigidoAgora, bloqueioRegra, destinosPara } from './configQuadro.js';
+import { preencherPeloLogin, idsTravados } from './campoLogin.js';
 
 // ── Colunas e campos da Lojinha (Configurar, só admin) ─────
 // Colunas do sistema (status gravados no pedido). Entrada também mostra 'liberacao'.
@@ -563,20 +564,24 @@ export async function moverPedidoLojinha(req, res, next) {
       return res.status(400).json({ erro: `De "${col.get(atual)?.nome || atual}" não dá para mover para "${col.get(status)?.nome || status}". Ajuste em Configurar.` });
     }
     // Campos obrigatórios da coluna atual antes de sair dela
-    const valores = p.campos || {};
+    let valores = p.campos || {};
+    // Admin voltando o card para uma coluna anterior: não exige os campos obrigatórios da coluna atual
+    const ordemCol = (k) => cfg.colunas.findIndex(c => c.chave === k);
+    const voltandoAdmin = req.usuario?.perfil === 'admin' && ordemCol(status) >= 0 && ordemCol(status) < ordemCol(atual);
+    // Campos de nome da coluna que o card está deixando: quem moveu (pelo login)
+    const peloLogin = (voltandoAdmin || paraCancelado) ? null : await preencherPeloLogin(cfg.campos, cfgLojinha.idCampoConfig, [atual, 'inicio'], valores, req.usuario);
+    if (peloLogin) valores = { ...valores, ...peloLogin };
     // Regras da coluna (Configurar → "Regras para mover")
     const motivoRegra = paraCancelado ? null : bloqueioRegra(col.get(atual), status, cfg.campos, valores, cfgLojinha.idCampoConfig);
     if (motivoRegra) return res.status(400).json({ erro: `Não dá para mover para "${col.get(status)?.nome || status}": ${motivoRegra} (regra da coluna "${col.get(atual)?.nome || atual}").` });
-  // Admin voltando o card para uma coluna anterior: não exige os campos obrigatórios da coluna atual
-    const ordemCol = (k) => cfg.colunas.findIndex(c => c.chave === k);
-    const voltandoAdmin = req.usuario?.perfil === 'admin' && ordemCol(status) >= 0 && ordemCol(status) < ordemCol(atual);
     const faltando = (voltandoAdmin || paraCancelado) ? [] : cfg.campos.filter(c => c.coluna === atual && exigidoAgora(c, cfg.campos, valores, cfgLojinha.idCampoConfig) && c.tipo !== 'anexo'
       && !String(valores[cfgLojinha.idCampoConfig(c)] ?? '').replace(/[\[\]"]/g, '').trim());
     if (faltando.length) return res.status(400).json({ erro: `Preencha antes de sair de "${col.get(atual)?.nome || atual}": ${faltando.map(c => c.rotulo).join(', ')}.` });
     const r = await query(
       `UPDATE lojinha_boxer_pedidos SET status = $2, separacao_em = COALESCE(separacao_em, NOW()),
-              finalizado_em = CASE WHEN $3 THEN COALESCE(finalizado_em, NOW()) ELSE NULL END
-        WHERE id = $1 RETURNING *`, [p.id, status, status === 'finalizado']);
+              finalizado_em = CASE WHEN $3 THEN COALESCE(finalizado_em, NOW()) ELSE NULL END,
+              campos = COALESCE(campos, '{}'::jsonb) || COALESCE($4::jsonb, '{}'::jsonb)
+        WHERE id = $1 RETURNING *`, [p.id, status, status === 'finalizado', peloLogin ? JSON.stringify(peloLogin) : null]);
     await registrarMovLoj(r.rows[0], status === 'finalizado' ? 'finalizado' : 'movido', {
       de: atual, para: status, usuario: req.usuario,
       descricao: `Movido de ${col.get(atual)?.nome || atual} para ${col.get(status)?.nome || status}`,
@@ -874,8 +879,10 @@ export async function editarCamposLojinha(req, res, next) {
     const rot = new Map(cfg.campos.map(c => [cfgLojinha.idCampoConfig(c), c.rotulo]));
     const novo = { ...(p.campos || {}) };
     const alterados = [];
+    const travados = idsTravados(cfg.campos, cfgLojinha.idCampoConfig);
     for (const [k, v] of Object.entries(campos)) {
       if (!/^[a-z0-9_]{1,80}$/i.test(k)) continue;
+      if (travados.has(k)) continue; // preenchido pelo login: não se edita
       const valor = v == null ? '' : String(v).slice(0, 5000);
       if (valor === '') delete novo[k]; else novo[k] = valor;
       alterados.push(rot.get(k) || k);

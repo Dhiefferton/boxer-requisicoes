@@ -99,6 +99,7 @@ export function regraBloqueiaMover(col, destino, campos, valorDe, idDe = (c) => 
 
 export function obrigatorioAgora(campo, valorDe) {
   if (!campo?.obrigatorio) return false;
+  if (campo.auto) return false; // preenchido pelo sistema (login)
   if (!visivelAgora(campo, valorDe)) return false;
   if (!campo.quando) return true;
   return bate(valorLista(valorDe(campo.quando.id)), campo.quando.valor);
@@ -790,6 +791,16 @@ function ListaBusca({ campo, valor, onChange }) {
 }
 
 export function Editor({ campo, valor, onChange }) {
+  // Campo preenchido pelo login: travado (o sistema grava o nome de quem tirou o card da coluna / criou o card)
+  if (campo.auto) {
+    const atual = valorLista(valor).join(', ');
+    return (
+      <p className="text-xs text-[var(--c-texto)] flex items-center gap-1.5" title="Preenchido automaticamente com quem está logado">
+        <span aria-hidden>🔒</span>
+        {atual || <span className="text-[var(--c-suave)]">{campo.auto_inicio ? 'Preenchido com quem criar o card' : 'Preenchido com quem tirar o card desta coluna'}</span>}
+      </p>
+    );
+  }
   if (['date', 'datetime', 'due_date'].includes(campo.tipo)) {
     const cls = 'w-full bg-[var(--c-fundo)] border border-[var(--c-borda)] rounded-lg px-2 py-1 text-xs text-[var(--c-texto)] focus:outline-none focus:border-[var(--c-destaque)]';
     return <CampoData valor={valor} onChange={onChange} comHora={campo.tipo !== 'date'} cls={cls} />;

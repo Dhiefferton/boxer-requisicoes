@@ -22,6 +22,7 @@ import { lerConfigOrcamento, idCampoConfig } from './configOrcamentoController.j
 import { avisarProntoRetirada } from './avisoRetirada.js';
 import { liberarFaturamentoOrcamento, avisarFaturamentoOrcamento, ehLiberacaoFaturamentoOrc } from './faturamentoOrcamento.js';
 import { exigidoAgora, bloqueioRegra, destinosPara } from './configQuadro.js';
+import { preencherPeloLogin, idsTravados } from './campoLogin.js';
 import { temBotao } from '../middlewares/telas.js';
 import { registrarArquivoBlob, excluirArquivoBlob, lerEnvioBlob } from './blobController.js';
 import { guardarTratativa } from './tratativaController.js';
@@ -549,6 +550,16 @@ export async function moverPedido(req, res, next) {
     // Admin voltando o card para uma coluna anterior: não exige os campos obrigatórios da coluna atual
     const ordemCol = (k) => (cfg?.colunas || []).findIndex(c => c.chave === k);
     const voltandoAdmin = req.usuario?.perfil === 'admin' && ordemCol(status) >= 0 && ordemCol(status) < ordemCol(pedido.status);
+    // Campos de nome da coluna que o card está deixando: quem moveu (pelo login, travados)
+    if ((!PIPEFY_ATIVO || !pedido.pipefy_card_id) && status !== pedido.status && !voltandoAdmin) {
+      const atuaisLogin = Object.fromEntries((Array.isArray(pedido.pipefy_campos) ? pedido.pipefy_campos : []).filter(c => c?.id).map(c => [c.id, c.valor]));
+      const peloLogin = await preencherPeloLogin(cfg?.campos, idCampoConfig, [pedido.status, 'inicio'], atuaisLogin, req.usuario);
+      if (peloLogin) {
+        await salvarCamposNativos(pedido, peloLogin);
+        const recarregado = (await query(`SELECT * FROM pedidos_orcamento WHERE id = $1`, [pedido.id])).rows[0];
+        if (recarregado) Object.assign(pedido, recarregado, { status: pedido.status });
+      }
+    }
     // Card criado no B-Requisições: campos obrigatórios da coluna atual (configuração) antes de sair dela
     if ((!PIPEFY_ATIVO || !pedido.pipefy_card_id) && status !== pedido.status && !voltandoAdmin) {
       const valores = Object.fromEntries((Array.isArray(pedido.pipefy_campos) ? pedido.pipefy_campos : []).filter(c => c?.id).map(c => [c.id, c.valor]));
@@ -735,6 +746,10 @@ export async function editarCampos(req, res, next) {
     await garantirColunas();
     const campos = req.body?.campos;
     if (!campos || typeof campos !== 'object' || Array.isArray(campos)) return res.status(400).json({ erro: 'Envie { campos: { id_do_campo: valor } }.' });
+    // Campos preenchidos pelo login (travados): não se editam pela tela
+    const travados = idsTravados((await lerConfigOrcamento().catch(() => null))?.campos, idCampoConfig);
+    for (const k of Object.keys(campos)) if (travados.has(k)) delete campos[k];
+    if (!Object.keys(campos).length) return res.json({ sucesso: true });
     const atual = (await query(`SELECT id, campos_editados, pipefy_card_id, pipefy_campos, status, itens, zen_pedido_id FROM pedidos_orcamento WHERE id = $1 AND status != 'cancelado'`, [parseInt(req.params.id)])).rows[0];
     if (!atual) return res.status(404).json({ erro: 'Pedido não encontrado.' });
     if (!PIPEFY_ATIVO || !atual.pipefy_card_id) {

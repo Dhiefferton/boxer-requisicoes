@@ -75,6 +75,7 @@ function garantirConfig() {
           ALTER TABLE orc_colunas ADD COLUMN IF NOT EXISTS regras JSONB;
           ALTER TABLE orc_campos ADD COLUMN IF NOT EXISTS condicao JSONB;
           ALTER TABLE orc_campos ADD COLUMN IF NOT EXISTS cria_opcoes BOOLEAN NOT NULL DEFAULT FALSE;
+          ALTER TABLE orc_campos ADD COLUMN IF NOT EXISTS auto_login BOOLEAN;
           ALTER TABLE orc_campos ADD COLUMN IF NOT EXISTS cores JSONB;
           ALTER TABLE orc_campos ADD COLUMN IF NOT EXISTS visivel JSONB;
           ALTER TABLE orc_campos ADD COLUMN IF NOT EXISTS marcas JSONB;`);
@@ -97,7 +98,7 @@ export async function lerConfigOrcamento() {
   await garantirConfig();
   const [col, cam] = await Promise.all([
     query(`SELECT chave, nome, cor, ordem, so_admin, arquivada, sistema, campos_importados, destinos, destinos_admin, regras FROM orc_colunas WHERE ativo ORDER BY ordem, chave`),
-    query(`SELECT id, coluna, tipo, rotulo, descricao, obrigatorio, COALESCE(opcoes, '[]'::jsonb) AS opcoes, lista, ordem, pipefy_campo, condicao, cria_opcoes, cores, visivel, marcas
+    query(`SELECT id, coluna, tipo, rotulo, descricao, obrigatorio, COALESCE(opcoes, '[]'::jsonb) AS opcoes, lista, ordem, pipefy_campo, condicao, cria_opcoes, cores, visivel, marcas, auto_login
              FROM orc_campos WHERE ativo ORDER BY coluna, ordem, id`),
   ]);
   const dados = {
@@ -210,7 +211,9 @@ for (const c of lista) if (Array.isArray(c.destinos_admin)) c.destinos_admin = [
                 .map(o => [o, { texto: limpar(c.marcas[o].texto, 60), cor: COR_OK.test(String(c.marcas[o].cor || '')) ? c.marcas[o].cor : '#f59e0b' }]))) : null,
           uid: String(c?.uid || ''), condicao: c?.condicao?.campo && valoresCondicao(c?.condicao?.valor).length ? { campo: String(c.condicao.campo), valor: limparCondicao(c.condicao.valor, limpar) } : null,
           // Campo aparece só quando outro campo tem um valor (ex.: "+ Campos - Peça")
-          visivel: c?.visivel?.campo && valoresCondicao(c?.visivel?.valor).length ? { campo: String(c.visivel.campo), valor: limparCondicao(c.visivel.valor, limpar) } : null });
+          visivel: c?.visivel?.campo && valoresCondicao(c?.visivel?.valor).length ? { campo: String(c.visivel.campo), valor: limparCondicao(c.visivel.valor, limpar) } : null,
+          // "Preencher com quem está logado": true liga, false desliga, null = padrão pelo nome do campo (campoLogin.js)
+          auto_login: c && Object.prototype.hasOwnProperty.call(c, 'auto_login') ? (c.auto_login === true ? true : c.auto_login === false ? false : null) : undefined });
     }
 
     await transaction(async (cli) => {
@@ -251,6 +254,7 @@ for (const c of lista) if (Array.isArray(c.destinos_admin)) c.destinos_admin = [
         await cli.query(`UPDATE orc_campos SET condicao = $1::jsonb, cria_opcoes = $3, cores = $4::jsonb, visivel = $5::jsonb, marcas = $6::jsonb WHERE id = $2`,
           [ref && ref !== id ? JSON.stringify({ campo: ref, valor: c.condicao.valor }) : null, id, c.cria_opcoes, c.cores && Object.keys(c.cores).length ? JSON.stringify(c.cores) : null,
              vis && vis !== id ? JSON.stringify({ campo: vis, valor: c.visivel.valor }) : null, c.marcas ? JSON.stringify(c.marcas) : null]);
+        if (c.auto_login !== undefined) await cli.query(`UPDATE orc_campos SET auto_login = $1 WHERE id = $2`, [c.auto_login, id]);
       }
     });
     cache = null;

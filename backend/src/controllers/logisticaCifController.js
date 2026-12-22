@@ -10,6 +10,7 @@
 import { query } from '../config/db.js';
 import { copiarParaTelas } from './quadrosController.js';
 import { criarConfigQuadro, exigidoAgora, bloqueioRegra, destinosPara } from './configQuadro.js';
+import { preencherPeloLogin, idsTravados } from './campoLogin.js';
 import { garantirEstrutura, registrarMovLoj, atualizarDocumentosZen } from './lojinhaController.js';
 import { temBotao } from '../middlewares/telas.js';
 import { liberarFaturamento, ehLiberacaoFaturamento } from './faturamentoLojinha.js';
@@ -105,13 +106,16 @@ export async function moverPedidoCif(req, res, next) {
     if (Array.isArray(destinosCol) && !destinosCol.includes(status)) {
       return res.status(400).json({ erro: `De "${col.get(atual)?.nome || atual}" não dá para mover para "${col.get(status)?.nome || status}". Ajuste em Configurar.` });
     }
-    const valores = p.cif_valores || {};
+    let valores = p.cif_valores || {};
+    // Admin voltando o card para uma coluna anterior: não exige os campos obrigatórios da coluna atual
+    const ordemCol = (k) => cfg.colunas.findIndex(c => c.chave === k);
+    const voltandoAdmin = req.usuario?.perfil === 'admin' && ordemCol(status) >= 0 && ordemCol(status) < ordemCol(atual);
+    // Campos de nome da coluna que o card está deixando: quem moveu (pelo login)
+    const peloLogin = voltandoAdmin ? null : await preencherPeloLogin(cfg.campos, cfgCif.idCampoConfig, [atual, 'inicio'], valores, req.usuario);
+    if (peloLogin) valores = { ...valores, ...peloLogin };
     // Regras da coluna (Configurar → "Regras para mover")
     const motivoRegra = bloqueioRegra(col.get(atual), status, cfg.campos, valores, cfgCif.idCampoConfig);
     if (motivoRegra) return res.status(400).json({ erro: `Não dá para mover para "${col.get(status)?.nome || status}": ${motivoRegra} (regra da coluna "${col.get(atual)?.nome || atual}").` });
-  // Admin voltando o card para uma coluna anterior: não exige os campos obrigatórios da coluna atual
-    const ordemCol = (k) => cfg.colunas.findIndex(c => c.chave === k);
-    const voltandoAdmin = req.usuario?.perfil === 'admin' && ordemCol(status) >= 0 && ordemCol(status) < ordemCol(atual);
     // Perda de garantia: a máquina não é consertada — peças, quantidades e romaneio de saída não são exigidos
     const perda = ehPerdaGarantia(cfg, valores);
     const naoExigeNaPerda = (c) => perda && /^(peca|quantidade|campo adicional|romaneio|novo n)/.test(normTxt(c.rotulo));
@@ -127,7 +131,8 @@ export async function moverPedidoCif(req, res, next) {
         if (!s.emDia) return res.status(400).json({ erro: 'Os dados do laudo técnico mudaram depois que ele foi gerado. Gere o laudo de novo antes de mover o card.', laudo: true });
       }
     }
-    const r = await query(`UPDATE lojinha_boxer_pedidos SET cif_status = $2 WHERE id = $1 RETURNING *`, [p.id, status]);
+    const r = await query(`UPDATE lojinha_boxer_pedidos SET cif_status = $2, cif_valores = COALESCE(cif_valores, '{}'::jsonb) || COALESCE($3::jsonb, '{}'::jsonb) WHERE id = $1 RETURNING *`,
+      [p.id, status, peloLogin ? JSON.stringify(peloLogin) : null]);
     await registrarMovLoj(r.rows[0], 'cif_movido', {
       de: atual, para: status, usuario: req.usuario,
       descricao: `Logística CIF: movido de ${col.get(atual)?.nome || atual} para ${col.get(status)?.nome || status}`,
@@ -274,8 +279,10 @@ export async function editarCamposCif(req, res, next) {
     const rot = new Map(cfg.campos.map(c => [cfgCif.idCampoConfig(c), c.rotulo]));
     const novo = { ...(p.cif_valores || {}) };
     const alterados = [];
+    const travados = idsTravados(cfg.campos, cfgCif.idCampoConfig);
     for (const [k, v] of Object.entries(campos)) {
       if (!/^cif_[a-z0-9_]{1,80}$/i.test(k)) continue;
+      if (travados.has(k)) continue; // preenchido pelo login: não se edita
       const valor = v == null ? '' : String(v).slice(0, 5000);
       if (valor === '') delete novo[k]; else novo[k] = valor;
       alterados.push(rot.get(k) || k);

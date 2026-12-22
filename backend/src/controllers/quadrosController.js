@@ -17,6 +17,7 @@ import { pedidoOrcamentoCompleto } from './pedidosOrcamentoController.js';
 import { emailsFaturamentoCard } from './faturamentoOrcamento.js';
 import { arquivoNotaZen } from '../integrations/zenPedidoVenda.js';
 import { aposCriarCard } from '../integrations/automacoesQuadro.js';
+import { preencherPeloLogin, idsTravados } from './campoLogin.js';
 
 // Cópias de cards compartilham o arquivo (blob) com o card original: só apaga se ninguém mais usa
 async function excluirArquivoBlob(url) {
@@ -671,6 +672,9 @@ export async function criarCard(req, res, next) {
     const c = cfgDe(qid);
     const cfg = await c.ler();
     const valores = Object.fromEntries(Object.entries(limparValores(req.body?.campos, new Set(cfg.campos.map(f => c.idCampoConfig(f))))).filter(([, v]) => v !== ''));
+    // Campos de nome do formulário inicial: quem criou o card (travados, pelo login)
+    for (const k of idsTravados(cfg.campos, c.idCampoConfig)) delete valores[k];
+    Object.assign(valores, await preencherPeloLogin(cfg.campos, c.idCampoConfig, ['inicio'], valores, req.usuario) || {});
     const faltando = cfg.campos.filter(f => f.coluna === 'inicio' && f.tipo !== 'anexo' && f.tipo !== 'ns' && exigidoAgora(f, cfg.campos, valores, c.idCampoConfig)
       && !String(valores[c.idCampoConfig(f)] ?? '').replace(/[\[\]"]/g, '').trim());
     if (faltando.length) return res.status(400).json({ erro: `Preencha: ${faltando.map(f => f.rotulo).join(', ')}.` });
@@ -745,17 +749,20 @@ export async function moverCard(req, res, next) {
     if (Array.isArray(destinos) && !destinos.includes(status)) {
       return res.status(400).json({ erro: `De "${col.get(atual)?.nome || atual}" não dá para mover para "${col.get(status)?.nome || status}". Ajuste em Configurar.` });
     }
-    const valores = p.valores || {};
+    let valores = p.valores || {};
+    // Admin voltando o card para uma coluna anterior: não exige os campos obrigatórios da coluna atual
+    const ordemCol = (k) => cfg.colunas.findIndex(x => x.chave === k);
+    const voltandoAdmin = req.usuario?.perfil === 'admin' && ordemCol(status) >= 0 && ordemCol(status) < ordemCol(atual);
+    // Campos de nome da coluna que o card está deixando: quem moveu (pelo login)
+    const peloLogin = voltandoAdmin ? null : await preencherPeloLogin(cfg.campos, c.idCampoConfig, [atual, 'inicio'], valores, req.usuario);
+    if (peloLogin) valores = { ...valores, ...peloLogin };
     // Regras da coluna (Configurar → "Regras para mover")
     const motivo = bloqueioRegra(col.get(atual), status, cfg.campos, valores, c.idCampoConfig);
     if (motivo) return res.status(400).json({ erro: `Não dá para mover para "${col.get(status)?.nome || status}": ${motivo} (regra da coluna "${col.get(atual)?.nome || atual}").` });
-  // Admin voltando o card para uma coluna anterior: não exige os campos obrigatórios da coluna atual
-    const ordemCol = (k) => cfg.colunas.findIndex(x => x.chave === k);
-    const voltandoAdmin = req.usuario?.perfil === 'admin' && ordemCol(status) >= 0 && ordemCol(status) < ordemCol(atual);
     const faltando = voltandoAdmin ? [] : cfg.campos.filter(f => f.coluna === atual && f.tipo !== 'anexo' && f.tipo !== 'ns' && exigidoAgora(f, cfg.campos, valores, c.idCampoConfig)
       && !String(valores[c.idCampoConfig(f)] ?? '').replace(/[\[\]"]/g, '').trim());
     if (faltando.length) return res.status(400).json({ erro: `Preencha antes de sair de "${col.get(atual)?.nome || atual}": ${faltando.map(f => f.rotulo).join(', ')}.` });
-    const copiados = preencherCopias(cfg, c, [status], valores);
+    const copiados = preencherCopias(cfg, c, [status], valores) || (peloLogin ? valores : null);
     const r = await query(`UPDATE bx_quadro_cards SET status = $2, valores = COALESCE($3::jsonb, valores), entrou_em = NOW(), atualizado_em = NOW() WHERE id = $1 RETURNING *`,
       [p.id, status, copiados ? JSON.stringify(copiados) : null]);
     await movimento(qid, r.rows[0], 'movido', { de: atual, para: status, usuario: req.usuario,
@@ -906,8 +913,10 @@ export async function editarCamposCard(req, res, next) {
     const novo = { ...(p.valores || {}) };
     const alterados = [];
     const nsIds = new Set(cfg.campos.filter(f => f.tipo === 'ns').map(f => cfgDe(qid).idCampoConfig(f)));
+    const travados = idsTravados(cfg.campos, cfgDe(qid).idCampoConfig);
     for (const [k, v] of Object.entries(limparValores(req.body?.campos, new Set(rot.keys())))) {
       if (nsIds.has(k)) continue; // Nº de NS automático: não se edita
+      if (travados.has(k)) continue; // preenchido pelo login: não se edita
       if (v === '') delete novo[k]; else novo[k] = v;
       alterados.push(rot.get(k) || k);
     }

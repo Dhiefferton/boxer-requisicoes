@@ -6,6 +6,7 @@
 // campos do botão Novo card. Tudo é editado aqui e gravado em "Salvar".
 // ============================================================
 import { useEffect, useMemo, useState } from 'react';
+import { campoAutoLogin, TIPOS_AUTO_LOGIN } from '../../lib/campoLogin';
 import { X, Plus, Settings, ChevronUp, ChevronDown, Trash2, Pencil, Check, GripVertical, Tag, Copy } from 'lucide-react';
 import { pedidosOrcamentoService, basesService } from '../../services/api';
 import { Spinner } from '../ui';
@@ -330,6 +331,7 @@ export default function ConfigOrcamento({ onFechar, onSalvo, colunaInicial = nul
           destinos_admin: c.destinos_admin === 'todas' || Array.isArray(c.destinos_admin) ? c.destinos_admin : null,
           regras: Array.isArray(c.regras) ? c.regras.filter(r => r?.destino && r?.campo && valoresCondicao(r.valores).length) : null })),
         campos: campos.map(c => ({ id: c.id || null, coluna: c.coluna, tipo: c.tipo, rotulo: c.rotulo, descricao: c.descricao, obrigatorio: c.obrigatorio, opcoes: c.opcoes, lista: c.lista, pipefy_campo: c.pipefy_campo || null, cria_opcoes: !!c.cria_opcoes, cores: c.tipo === 'etiquetas' ? c.cores || null : null, marcas: c.tipo !== 'etiquetas' && c.marcas && Object.keys(c.marcas).length ? c.marcas : null,
+          auto_login: c.auto_login === true || c.auto_login === false ? c.auto_login : null,
           uid: c.uid, condicao: c.obrigatorio && c.condicao?.campo && valoresCondicao(c.condicao?.valor).length ? c.condicao : null,
           visivel: c.visivel?.campo && valoresCondicao(c.visivel?.valor).length && campos.some(o => o.uid === c.visivel.campo) ? c.visivel : null })),
       });
@@ -507,6 +509,18 @@ export default function ConfigOrcamento({ onFechar, onSalvo, colunaInicial = nul
                     <input type="checkbox" checked={!!campoAtual.obrigatorio} onChange={() => mudarCampo(campoAtual.uid, c => ({ ...c, obrigatorio: !c.obrigatorio }))} />
                     {aba === 'inicio' ? 'Obrigatório para criar o card' : 'Obrigatório para sair desta coluna'}
                   </label>
+                  {TIPOS_AUTO_LOGIN.has(campoAtual.tipo) && !campoAtual.pipefy_campo && (
+                    <div>
+                      <label className="flex items-center gap-2 text-xs text-[var(--c-texto)] cursor-pointer">
+                        <input type="checkbox" checked={campoAutoLogin(campoAtual)}
+                          onChange={() => mudarCampo(campoAtual.uid, c => ({ ...c, auto_login: !campoAutoLogin(c) }))} />
+                        Preencher com quem está logado
+                      </label>
+                      {campoAutoLogin(campoAtual) && <p className="text-[10px] text-[var(--c-suave)] mt-1 ml-5">
+                        {aba === 'inicio' ? 'O sistema grava o nome de quem criou o card.' : 'O sistema grava o nome de quem tirou o card desta coluna.'} Ninguém edita o campo.
+                      </p>}
+                    </div>
+                  )}
                   {(() => {
                     // Mostrar este campo só quando outro campo (com opções) desta coluna tiver um valor
                     const refs = refsCondicao(campoAtual);
@@ -804,5 +818,7 @@ export function campoDaConfig(c, _i, todos = []) {
   const mostrar = cadeia(c);
   return { quando, mostrar, id: c.pipefy_campo || `bx_${c.id}`, pipefy_campo: c.pipefy_campo || null, rotulo: c.rotulo, tipo: TIPO_EDITOR[c.tipo] || 'short_text', opcoes: Array.isArray(c.opcoes) ? c.opcoes : [],
     obrigatorio: !!c.obrigatorio, lista: c.pipefy_campo ? null : c.lista || null, descricao: c.descricao || '', boxer: !c.pipefy_campo,
-    cfg_id: c.id, cria_opcoes: c.tipo === 'lista' && !!c.cria_opcoes, cores: c.tipo === 'etiquetas' && c.cores ? c.cores : null, marcas: c.marcas || null };
+    cfg_id: c.id, cria_opcoes: c.tipo === 'lista' && !!c.cria_opcoes, cores: c.tipo === 'etiquetas' && c.cores ? c.cores : null, marcas: c.marcas || null,
+    // Preenchido pelo login (travado): o sistema grava ao sair da coluna / ao criar o card
+    auto: campoAutoLogin(c), auto_inicio: c.coluna === 'inicio' };
 }

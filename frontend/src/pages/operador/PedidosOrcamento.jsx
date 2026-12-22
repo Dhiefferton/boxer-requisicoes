@@ -396,7 +396,7 @@ export function CardPedido({ pedido, abrirAoCarregar = false, onAtualizar, podeE
         const fases = await carregarEstrutura();
         const valores = Object.fromEntries((pedido.pipefy_campos || []).filter(c => c?.id).map(c => [c.id, c.valor]));
         const faltando = (fases.find(f => f.faseId === colunaAtual.faseId)?.campos || [])
-          .filter(c => c.obrigatorio && c.tipo !== 'attachment' && !valorLista(valores[c.id]).length);
+          .filter(c => c.obrigatorio && !c.auto && c.tipo !== 'attachment' && !valorLista(valores[c.id]).length);
         if (faltando.length) avisoCampos = `\n\nCampos obrigatórios desta fase ainda vazios: ${faltando.slice(0, 12).map(c => c.rotulo).join(', ')}${faltando.length > 12 ? '…' : ''}`;
       } catch { /* sem estrutura: segue */ }
     }
