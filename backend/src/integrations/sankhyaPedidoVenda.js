@@ -89,7 +89,8 @@ export async function criarPedidoVendaSankhya({ codigoCliente, documento, perfil
   const cabecalho = {
     CODEMP: Number(codigoEmpresa), TIPMOV: 'P', CODTIPOPER: Number(codigoTipoOperacao), CODTIPVENDA: Number(codigoTipoNegociacao),
     CODPARC: cliente.codigo, CODVEND: Number(codigoVendedor) || 0, DTNEG: data, AD_PERFILSP: codPerfil,
-    ...(observacao ? { OBSERVACAO: String(observacao).slice(0, 4000) } : {}),
+    // Vai no campo "Observação interna" do pedido (AD_OBSINTERNA), não na Observação (pedido do Dhiefferton, 22/12/2026)
+    ...(observacao ? { AD_OBSINTERNA: String(observacao).slice(0, 4000) } : {}),
     ...extras,
   };
   const linhas = itens.map(i => ({
