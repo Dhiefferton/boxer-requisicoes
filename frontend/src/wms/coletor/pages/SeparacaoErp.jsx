@@ -4,6 +4,7 @@ import { api } from '../api';
 import BipagemInput from '../components/BipagemInput.jsx';
 import { useRotulosStatus, rotuloDe } from '../lib/rotulosStatus.js';
 import { mostrarImpressao } from '../lib/impressaoOs.js';
+import { emHomologacao } from '../../../lib/ambiente';
 
 // Novo fluxo de Separacao - dispara chamadas reais no ZenERP a cada
 // passo: 2 iniciar-reserva -> 3 bipar-serial (unidade por unidade) ->
@@ -20,6 +21,17 @@ const ETAPA_PROXIMA_ACAO = {
     volume_definido: 'finalizar-romaneio', romaneio_finalizado: 'liberar-nota',
 };
 
+// Homologação (Sankhya, 22/12/2026): não existe reserva - a separação é só no WMS. A ordem começa sozinha
+// ao abrir (sem "Executar: iniciar reserva") e os textos falam em separação.
+const SEM_RESERVA = emHomologacao();
+const ETAPA_LABEL_SANKHYA = {
+    pendente: 'Aguardando separação',
+    reserva_iniciada: 'Separando',
+    estoque_alocado: 'Tudo bipado',
+    concluido_no_erp: 'Separação concluída',
+};
+const textoReserva = (t) => (SEM_RESERVA ? t.replace(/reserva/g, 'separação').replace(/Reserva/g, 'Separação') : t);
+
 const ETAPA_LABEL = {
     pendente: 'Aguardando iniciar reserva',
     reserva_iniciada: 'Reserva iniciada',
@@ -32,6 +44,7 @@ const ETAPA_LABEL = {
     processado_externamente: 'Finalizado no Zen',
     revertido_no_zen: 'OS revertida no Zen',
 };
+if (SEM_RESERVA) Object.assign(ETAPA_LABEL, ETAPA_LABEL_SANKHYA);
 
 // Rótulo do perfil de separação mostrado como tag (canto inferior direito do card na fila e no detalhe).
 const ROTULO_PERFIL = { EXPEDICAO: 'Expedição', BAIXA_ESTOQUE: 'Baixa de estoque' };
@@ -231,7 +244,16 @@ export default function SeparacaoErp() {
         }
         setUltimaLeitura(null);
         setQuantidadeVolume('');
-        api.get(`/separacao-erp/${id}`).then(setPedido).catch((e) => setErro(e.message));
+        api.get(`/separacao-erp/${id}`)
+            .then(async (p) => {
+                // Sankhya: sem reserva - a separação começa sozinha ao abrir a ordem
+                if (SEM_RESERVA && p?.etapa_separacao === 'pendente') {
+                    await api.post(`/separacao-erp/${id}/iniciar-reserva`, {});
+                    return api.get(`/separacao-erp/${id}`).then(setPedido);
+                }
+                setPedido(p);
+            })
+            .catch((e) => setErro(e.message));
     }
 
     // Bipar o QR da "Ordem de separação NNNNN" (documento impresso
@@ -850,7 +872,7 @@ export default function SeparacaoErp() {
                     </button>
                     <p style={{ fontSize: 11, color: 'var(--text-muted)', margin: 0 }}>
                         {pedido.fotos_separacao_base64?.length ? `${pedido.fotos_separacao_base64.length} foto(s) salva(s) na ordem.`
-                            : pedido.fluxo === 'so_reserva' ? 'Opcional neste perfil.' : 'Obrigatória antes de finalizar a reserva.'}
+                            : pedido.fluxo === 'so_reserva' ? 'Opcional neste perfil.' : textoReserva('Obrigatória antes de finalizar a reserva.')}
                     </p>
                 </div>
             )}
@@ -996,7 +1018,7 @@ export default function SeparacaoErp() {
 
                     {fotos.length === 0 && !comprimindo && pedido.fluxo === 'so_reserva' && (
                         <button className="primary" disabled={carregando} onClick={confirmarFotos}>
-                            {carregando ? 'Finalizando...' : 'Finalizar reserva'}
+                            {carregando ? 'Finalizando...' : textoReserva('Finalizar reserva')}
                         </button>
                     )}
 
@@ -1038,7 +1060,7 @@ export default function SeparacaoErp() {
                                 {comprimindo ? 'Processando...' : salvandoFoto ? 'Salvando foto...' : 'Tirar mais uma foto'}
                             </button>
                             <button className="primary" disabled={carregando || salvandoFoto || comprimindo} onClick={confirmarFotos}>
-                                {carregando ? 'Finalizando...' : 'Finalizar reserva'}
+                                {carregando ? 'Finalizando...' : textoReserva('Finalizar reserva')}
                             </button>
                         </>
                     )}
