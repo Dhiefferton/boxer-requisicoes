@@ -23,7 +23,8 @@
 import * as erp from '../erp/index.js'; // camada única do ERP (cadastros)
 import { emHomologacao } from '../config/tenant.js';
 import { query } from '../config/db.js';
-import { criarPedidoVendaSankhya, lerCabecalhoPedido } from './sankhyaPedidoVenda.js';
+import { criarPedidoVendaSankhya, lerCabecalhoPedido, ajustarPrecosTabela } from './sankhyaPedidoVenda.js';
+import { confirmarNotaSankhya } from './sankhyaGateway.js';
 
 const ZEN_TENANT   = 'boxer';
 
@@ -1112,7 +1113,17 @@ async function criarPedidoOrcamentoSankhya(pedido, itens) {
   }
   const atual = (await query(`SELECT sankhya_nunota FROM pedidos_orcamento WHERE id = $1`, [pedido.id])).rows[0]?.sankhya_nunota;
   if (atual) {
-    const cab = await lerCabecalhoPedido(atual).catch(() => null);
+    let cab = await lerCabecalhoPedido(atual).catch(() => null);
+    if (cab && cab.STATUSNOTA !== 'L') {
+      // Pedido já criado mas parado "A confirmar" (ex.: preço abaixo da tabela): ajusta a tabela e confirma de novo
+      await ajustarPrecosTabela(itens.map(i => ({ codigoProduto: i.codigo, valorUnitario: Number(i.valor_unitario) || 0 })));
+      const conf = await confirmarNotaSankhya(atual);
+      cab = await lerCabecalhoPedido(atual).catch(() => cab);
+      if (cab?.STATUSNOTA !== 'L') {
+        const motivo = [].concat(conf?.avisos?.aviso || []).map(a => a?.$ || a).filter(Boolean).join(' ');
+        throw Object.assign(new Error(`Sankhya: pedido ${atual} continua a confirmar${motivo ? ` — ${motivo}` : ''}`), { zenPedidoId: Number(atual) });
+      }
+    }
     if (cab) return { zenPedidoId: Number(atual), ordemSeparacaoId: Number(atual), itensIncluidos: 0, criadoAgora: false, sankhya: cab };
   }
   const r = await criarPedidoVendaSankhya({
@@ -1122,6 +1133,8 @@ async function criarPedidoOrcamentoSankhya(pedido, itens) {
     itens: itens.map(i => ({ codigoProduto: i.codigo, quantidade: i.quantidade, valorUnitario: Number(i.valor_unitario) || 0 })),
   });
   await query(`UPDATE pedidos_orcamento SET sankhya_nunota = $2 WHERE id = $1`, [pedido.id, r.nunota]);
-  if (!r.liberadoWms) throw Object.assign(new Error(`Sankhya: pedido ${r.nunota} criado, mas ${r.avisos.join('; ') || 'não ficou liberado'}`), { zenPedidoId: r.nunota });
-  return { zenPedidoId: r.nunota, ordemSeparacaoId: r.nunota, itensIncluidos: itens.length, criadoAgora: true, sankhya: r.cabecalho };
+  const motivoSankhya = [].concat(r.confirmacao?.avisos?.aviso || []).map(a => a?.$ || a).filter(Boolean).join(' ');
+  const precos = (r.precosAjustados || []).map(p => `${p.codigoProduto}: R$ ${p.de} → R$ ${p.para}`).join(', ');
+  if (!r.liberadoWms) throw Object.assign(new Error(`Sankhya: pedido ${r.nunota} criado, mas ${r.avisos.join('; ') || 'não ficou liberado'}${motivoSankhya ? ` — ${motivoSankhya}` : ''}`), { zenPedidoId: r.nunota });
+  return { zenPedidoId: r.nunota, ordemSeparacaoId: r.nunota, itensIncluidos: itens.length, criadoAgora: true, sankhya: r.cabecalho, precosAjustados: precos || null };
 }

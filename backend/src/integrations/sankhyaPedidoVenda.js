@@ -8,7 +8,7 @@
 // Campos iguais ao pedido feito à mão no Portal de Vendas (95885): CODEMP 1, TOP 1001, CODTIPVENDA 15, CODPARC,
 // AD_PERFILSP; itens com CODPROD, QTDNEG, VLRUNIT, CODVOL, CODLOCALORIG 0.
 // ============================================================
-import { incluirNotaSankhya, confirmarNotaSankhya, sankhyaCarregar } from './sankhyaGateway.js';
+import { incluirNotaSankhya, confirmarNotaSankhya, sankhyaCarregar, salvarRegistroSankhya } from './sankhyaGateway.js';
 
 // Opções do campo "Perfil de separação" (AD_PERFILSP) no Sankhya
 export const PERFIL_SEPARACAO = {
@@ -33,6 +33,40 @@ export async function parceiroPorDocumento(documento) {
   return { codigo: Number(p.CODPARC), nome: p.NOMEPARC };
 }
 
+// 22/12/2026 (decisão do Dhiefferton): o valor do Operações é sempre o certo. Antes de criar o pedido, o preço
+// de cada peça na tabela de preço VIGENTE do Sankhya (Excecao = TGFEXC, última NUTAB de cada CODTAB com
+// DTVIGOR <= hoje) passa a ser o valor do card. Assim o pedido não cai em "desconto acima do permitido".
+// Atenção: o preço novo vale para todos que usam a tabela.
+const num = (v) => Math.round(Number(v) * 100) / 100;
+function dataBR(v) { const m = String(v || '').match(/^(\d{2})\/(\d{2})\/(\d{4})/); return m ? `${m[3]}-${m[2]}-${m[1]}` : ''; }
+export async function ajustarPrecosTabela(itens) {
+  const precos = new Map(itens.filter(i => Number(i.valorUnitario) > 0).map(i => [String(Number(i.codigoProduto)), num(i.valorUnitario)]));
+  if (!precos.size) return [];
+  const linhas = (await sankhyaCarregar('Excecao', { criterio: `this.CODPROD IN (${[...precos.keys()].join(',')})`,
+    campos: ['NUTAB', 'CODPROD', 'CODLOCAL', 'CONTROLE', 'VLRVENDA'] })).linhas;
+  if (!linhas.length) return [];
+  const nutabs = [...new Set(linhas.map(l => Number(l.NUTAB)))];
+  const tabs = (await sankhyaCarregar('TabelaPreco', { criterio: `this.NUTAB IN (${nutabs.join(',')})`, campos: ['NUTAB', 'CODTAB', 'DTVIGOR'] })).linhas;
+  const hoje = new Date().toISOString().slice(0, 10);
+  const vigente = new Map(); // CODTAB -> NUTAB mais recente já em vigor
+  for (const t of tabs) {
+    const d = dataBR(t.DTVIGOR);
+    if (d && d > hoje) continue;
+    const atual = vigente.get(t.CODTAB);
+    if (!atual || d > atual.d) vigente.set(t.CODTAB, { nutab: Number(t.NUTAB), d });
+  }
+  const nutabsVigentes = new Set([...vigente.values()].map(v => v.nutab));
+  const alteracoes = [];
+  for (const l of linhas) {
+    if (!nutabsVigentes.has(Number(l.NUTAB))) continue;
+    const novo = precos.get(String(Number(l.CODPROD)));
+    if (novo == null || num(l.VLRVENDA) === novo) continue;
+    await salvarRegistroSankhya('Excecao', { NUTAB: l.NUTAB, CODPROD: l.CODPROD, CODLOCAL: l.CODLOCAL ?? 0, CONTROLE: l.CONTROLE ?? ' ' }, { VLRVENDA: novo });
+    alteracoes.push({ codigoProduto: Number(l.CODPROD), nutab: Number(l.NUTAB), de: num(l.VLRVENDA), para: novo });
+  }
+  return alteracoes;
+}
+
 /** Estado do pedido no Sankhya (para conferir se ficou liberado) */
 export async function lerCabecalhoPedido(nunota) {
   const { linhas } = await sankhyaCarregar('CabecalhoNota', { criterio: `this.NUNOTA = ${Number(nunota)}`,
@@ -46,7 +80,7 @@ export async function lerCabecalhoPedido(nunota) {
  * extras: campos do cabeçalho pelo dicionário (ex.: { CODTIPVENDA: 11, CODNAT: 1010101 })
  */
 export async function criarPedidoVendaSankhya({ codigoCliente, documento, perfil, itens, observacao, codigoVendedor = 0,
-  codigoEmpresa = 1, codigoTipoOperacao = 1001, codigoTipoNegociacao = 15, extras = {}, confirmar = true } = {}) {
+  codigoEmpresa = 1, codigoTipoOperacao = 1001, codigoTipoNegociacao = 15, extras = {}, confirmar = true, ajustarPreco = true } = {}) {
   const codPerfil = typeof perfil === 'number' ? perfil : PERFIL_SEPARACAO[String(perfil || '').toUpperCase()];
   if (!codPerfil) throw new Error(`Perfil de separação inválido: ${perfil}`);
   if (!Array.isArray(itens) || !itens.length) throw new Error('Pedido sem itens');
@@ -62,6 +96,7 @@ export async function criarPedidoVendaSankhya({ codigoCliente, documento, perfil
     CODPROD: Number(i.codigoProduto), QTDNEG: Number(i.quantidade), VLRUNIT: Number(i.valorUnitario),
     CODVOL: i.unidade || 'UN', CODLOCALORIG: i.local ?? 0, PERCDESC: Number(i.percentualDesconto) || 0,
   }));
+  const precosAjustados = ajustarPreco ? await ajustarPrecosTabela(itens) : [];
   const { nunota, resposta } = await incluirNotaSankhya(cabecalho, linhas);
   let confirmacao = null;
   if (confirmar) confirmacao = await confirmarNotaSankhya(nunota);
@@ -70,5 +105,5 @@ export async function criarPedidoVendaSankhya({ codigoCliente, documento, perfil
   if (cab && confirmar && cab.STATUSNOTA !== 'L') avisos.push(`pedido não ficou confirmado (STATUSNOTA ${cab.STATUSNOTA})`);
   if (cab && Number(cab.AD_PERFILSP) !== codPerfil) avisos.push(`Perfil de separação não gravou (AD_PERFILSP ${cab.AD_PERFILSP ?? 'vazio'})`);
   return { nunota, numero: cab?.NUMNOTA || null, cliente, liberadoWms: !!cab && cab.STATUSNOTA === 'L' && Number(cab.AD_PERFILSP) === codPerfil,
-    cabecalho: cab, avisos, resposta, confirmacao };
+    cabecalho: cab, avisos, precosAjustados, resposta, confirmacao };
 }

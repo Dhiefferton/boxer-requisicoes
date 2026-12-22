@@ -68,7 +68,7 @@ import {
 } from '../controllers/apiPublicaController.js';
 import { autenticar, exigirPerfil, exigirAdminOuSetor } from '../middlewares/auth.js';
 import { testarConexaoSankhya, consultarSankhya, sankhyaPost, confirmarNotaSankhya, excluirNotasSankhya } from '../integrations/sankhyaGateway.js';
-import { criarPedidoVendaSankhya, lerCabecalhoPedido } from '../integrations/sankhyaPedidoVenda.js';
+import { criarPedidoVendaSankhya, lerCabecalhoPedido, ajustarPrecosTabela } from '../integrations/sankhyaPedidoVenda.js';
 import {
   lerPainel, editarPainel, eu as euPainel, listarMeta as metaPainel, salvarMeta as salvarMetaPainel,
   lerBlocos as blocosPainel, apagarBlocos as apagarBlocosPainel, gravarBlocos as gravarBlocosPainel,
@@ -468,6 +468,7 @@ router.post('/sankhya/pedido-venda', autenticar, exigirPerfil('admin'), async (r
     if (acao === 'criarPedido') r = await criarPedidoVendaSankhya(dados);
     else if (acao === 'incluirBruto') r = await sankhyaPost('/v1/vendas/pedidos', corpo || {});
     else if (acao === 'confirmar') r = await confirmarNotaSankhya(nunota);
+    else if (acao === 'ajustarPrecos') r = await ajustarPrecosTabela(dados.itens || []);
     else if (acao === 'ler') r = await lerCabecalhoPedido(nunota);
     else if (acao === 'excluir') r = await excluirNotasSankhya(nunota);
     else return res.status(400).json({ ok: false, erro: 'acao inválida' });

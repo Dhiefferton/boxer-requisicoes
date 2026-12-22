@@ -140,7 +140,7 @@ export async function testarConexaoSankhya() {
 // ── Consulta de leitura para montar as integrações (21/12/2026) ──
 // Só leitura e só o que foi liberado na Autorização de Api para o INTEGRACAO.WMS.
 const REST_LIBERADOS = [/^\/v1\/empresas(\/[\w-]+)?$/, /^\/v1\/estoque\/locais(\/[\w-]+)?$/, /^\/v1\/vendas\/pedidos$/];
-const ENTIDADES_LIBERADAS = ['Empresa', 'CabecalhoNota', 'ItemNota', 'TipoOperacao', 'Produto', 'Parceiro'];
+const ENTIDADES_LIBERADAS = ['Empresa', 'CabecalhoNota', 'ItemNota', 'TipoOperacao', 'Produto', 'Parceiro', 'TabelaPreco', 'Excecao'];
 
 /** Converte a resposta do CRUDServiceProvider.loadRecords em linhas { CAMPO: valor } */
 export function linhasDoLoadRecords(resp) {
@@ -208,4 +208,15 @@ export async function incluirNotaSankhya(cabecalho, itens) {
   const nunota = Number(resp?.pk?.NUNOTA?.$ ?? resp?.pk?.NUNOTA);
   if (!nunota) throw Object.assign(new Error(`O Sankhya não devolveu o NUNOTA: ${JSON.stringify(resp).slice(0, 300)}`), { resposta: resp });
   return { nunota, resposta: resp };
+}
+
+/** CRUDServiceProvider.saveRecord (liberado só para a entidade Excecao = preço do produto na tabela) */
+export async function salvarRegistroSankhya(entidade, chave, campos) {
+  if (entidade !== 'Excecao') throw new Error(`Gravação na entidade ${entidade} não liberada`);
+  const fmt = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, { $: String(v ?? '') }]));
+  return sankhyaServico('mge', 'CRUDServiceProvider.saveRecord', {
+    dataSet: { rootEntity: entidade, includePresentationFields: 'N',
+      dataRow: { localFields: fmt(campos), key: fmt(chave) },
+      entity: { fieldset: { list: [...Object.keys(chave), ...Object.keys(campos)].join(',') } } },
+  });
 }
