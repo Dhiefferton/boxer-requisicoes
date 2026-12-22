@@ -94,16 +94,16 @@ export async function sankhyaGet(caminho, params = {}) {
 }
 
 /** Serviço do Gateway (modulo 'mge' = cadastros, 'mgecom' = movimentos) */
-export async function sankhyaServico(modulo, serviceName, requestBody = {}) {
+export async function sankhyaServico(modulo, serviceName, requestBody = {}, { topo = {}, completo = false } = {}) {
   const url = `${base()}/gateway/v1/${modulo}/service.sbr?serviceName=${encodeURIComponent(serviceName)}&outputType=json`;
   const r = await comToken((token) => comTempo(url, {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify({ serviceName, requestBody }),
+    body: JSON.stringify({ serviceName, requestBody, ...topo }),
   }));
   const dados = await lerResposta(r);
   if (!r.ok || (dados && typeof dados === 'object' && String(dados.status) === '0')) throw erroSankhya(serviceName, r.status, dados);
-  return dados?.responseBody ?? dados;
+  return completo ? dados : (dados?.responseBody ?? dados);
 }
 
 // Resumo curto de uma resposta (lista ou objeto) para a tela de teste
@@ -187,25 +187,36 @@ export async function sankhyaPost(caminho, corpo) {
 
 /** Confirma a nota/pedido (Confirmada = Sim) */
 // 22/12/2026: a confirmação pode fazer perguntas à tela (ClientEvents, ex.: "br.com.utiliza.dtneg.servidor" —
-// usar a data do servidor quando o pedido é de outro dia). Pela API a pergunta vira erro "ClientEvents não
-// registrados nesta aplicação: X"; repete a chamada já respondendo esses eventos (até 4 vezes).
+// usar a data do servidor quando o pedido é de outro dia). Pela API a resposta vem com status "4" e a lista
+// clientEvents (ou erro "ClientEvents não registrados: X"). Responde os eventos e repete; como a posição da
+// lista no corpo varia entre versões do Sankhya, tenta no requestBody, dentro da nota e no topo do corpo.
+const POSICOES_EVENTOS = ['requestBody', 'nota', 'topo'];
 export async function confirmarNotaSankhya(nunota) {
-  const eventos = new Set(['br.com.utiliza.dtneg.servidor']);
-  for (let tentativa = 0; tentativa < 4; tentativa++) {
+  const eventos = new Set();
+  let ultima = null;
+  for (let tentativa = 0; tentativa < 8; tentativa++) {
+    const lista = eventos.size ? { clientEventList: { clientEvent: [...eventos].map(e => ({ $: e })) } } : {};
+    const pos = POSICOES_EVENTOS[Math.max(0, tentativa - 1) % POSICOES_EVENTOS.length];
+    const nota = { confirmacaoCentralNota: 'true', ehPedidoWeb: 'false', atualizaPrecoItemPedCompra: 'false',
+      ownerServiceCall: 'CentralNotas_CentralNotas_0', NUNOTA: { $: String(nunota) }, ...(pos === 'nota' ? lista : {}) };
+    let dados;
     try {
-      return await sankhyaServico('mgecom', 'CACSP.confirmarNota', {
-        nota: { confirmacaoCentralNota: 'true', ehPedidoWeb: 'false', atualizaPrecoItemPedCompra: 'false',
-          ownerServiceCall: 'CentralNotas_CentralNotas_0', NUNOTA: { $: String(nunota) } },
-        clientEventList: { clientEvent: [...eventos].map(e => ({ $: e })) },
-      });
+      dados = await sankhyaServico('mgecom', 'CACSP.confirmarNota', { nota, ...(pos === 'requestBody' ? lista : {}) },
+        { topo: pos === 'topo' ? lista : {}, completo: true });
     } catch (e) {
       const m = String(e.message).match(/ClientEvents n[ãa]o registrados nesta aplica[çc][ãa]o:\s*([\w.,\s]+)/i);
       const novos = m ? m[1].split(/[,\s]+/).filter(x => /^[\w.]+$/.test(x) && x.includes('.')) : [];
-      if (!novos.length || novos.every(x => eventos.has(x))) throw e;
+      if (!novos.length) throw e;
       novos.forEach(x => eventos.add(x));
+      ultima = e;
+      continue;
     }
+    const pedidos = [].concat(dados?.clientEvents || []).map(c => c?.id || c?.$).filter(Boolean);
+    if (String(dados?.status) !== '4' || !pedidos.length) return dados?.responseBody ?? dados;
+    pedidos.forEach(x => eventos.add(x));
+    ultima = new Error(`Sankhya: a confirmação continua pedindo resposta (${pedidos.join(', ')})`);
   }
-  throw new Error('Sankhya: confirmação pediu respostas demais (ClientEvents)');
+  throw ultima || new Error('Sankhya: confirmação pediu respostas demais (ClientEvents)');
 }
 
 /** Exclui notas/pedidos (só os criados pela integração, nos testes) */
