@@ -26,6 +26,7 @@ import ArquivosNota from '../../components/operador/ArquivosNota';
 import { destinosDoPerfil } from '../../utils/perfilAtual';
 import { useAutoSalvar, StatusAutoSalvar } from '../../utils/autoSalvar';
 import { linkErp, nomeErp } from '../../lib/linksErp';
+import { emHomologacao } from '../../lib/ambiente';
 const hojeISO = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
 const soDigitos = (v) => String(v || '').replace(/\D/g, '');
 
@@ -322,12 +323,12 @@ function StatusZen({ p, carregar }) {
   }
   if (p.zen_ordem_separacao_id) return (
     <div className="text-[11px] px-2 py-1 rounded-lg bg-green-500/10 text-green-400">
-      <Check size={11} className="inline -mt-0.5" /> Zen:{' '}
+      <Check size={11} className="inline -mt-0.5" /> {nomeErp()}:{' '}
       <a href={linkZenPedido(p.zen_pedido_id)} target="_blank" rel="noreferrer" title={`Abrir pedido no ${nomeErp()}`} className="hover:underline">
         pedido <b>{p.zen_pedido_id}</b> <ExternalLink size={10} className="inline -mt-0.5" /></a>
-      {' · '}
+      {!emHomologacao() && <>{' · '}
       <a href={linkZenOrdem(p.zen_ordem_separacao_id)} target="_blank" rel="noreferrer" title={`Abrir ordem de separação no ${nomeErp()}`} className="hover:underline">
-        ordem de separação <b>{p.zen_ordem_separacao_id}</b> <ExternalLink size={10} className="inline -mt-0.5" /></a>
+        ordem de separação <b>{p.zen_ordem_separacao_id}</b> <ExternalLink size={10} className="inline -mt-0.5" /></a></>}
       {p.zen_cfop ? ` · CFOP ${p.zen_cfop}` : ''}
     </div>
   );
@@ -357,7 +358,8 @@ export function InfoLiberacao({ p, itens, baseNF = null }) {
   const grupos = Array.from({ length: qtd }, (_, i) => itens.slice(i * ITENS_POR_CARD, (i + 1) * ITENS_POR_CARD));
   return (
     <div className="rounded-lg border border-[var(--c-destaque)]/40 bg-[var(--c-destaque)]/10 p-2.5 space-y-1.5">
-      <div className="grid grid-cols-3 gap-2">
+      {/* 22/12/2026: no Sankhya (homologação) não existe ordem de separação — só pedido e nota */}
+      <div className={`grid ${emHomologacao() ? 'grid-cols-2' : 'grid-cols-3'} gap-2`}>
         <div className="min-w-0">
           <p className="text-[10px] uppercase tracking-wide text-[var(--c-suave)]">Pedido de venda</p>
           {p.zen_pedido_id
@@ -367,13 +369,13 @@ export function InfoLiberacao({ p, itens, baseNF = null }) {
               </a>
             : <p className="font-mono text-base text-[var(--c-suave)]">—</p>}
         </div>
-        <div className="min-w-0">
+        {!emHomologacao() && <div className="min-w-0">
           <p className="text-[10px] uppercase tracking-wide text-[var(--c-suave)]">Ordem de separação</p>
           <a href={linkZenOrdem(p.zen_ordem_separacao_id)} target="_blank" rel="noreferrer" title={`Abrir ordem de separação no ${nomeErp()}`}
             className="inline-flex items-center gap-1 font-mono font-bold text-base text-[var(--c-texto)] hover:text-[var(--c-destaque)]">
             {p.zen_ordem_separacao_id} <ExternalLink size={13} />
           </a>
-        </div>
+        </div>}
         <div className="min-w-0">
           <p className="text-[10px] uppercase tracking-wide text-[var(--c-suave)]">Nota fiscal</p>
           {p.zen_nf_numero

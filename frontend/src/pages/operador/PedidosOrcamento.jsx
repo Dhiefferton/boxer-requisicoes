@@ -24,6 +24,7 @@ import { COLUNAS_ORCAMENTO as COLUNAS, STATUS_SO_ADMIN, aplicarConfigOrcamento, 
 import ConfigOrcamento from '../../components/operador/ConfigOrcamento';
 import { NomeTela } from '../../utils/nomesTelas';
 import { linkErp, nomeErp } from '../../lib/linksErp';
+import { emHomologacao } from '../../lib/ambiente';
 
 // Colunas: fases do Pipefy + Em Separação / Separado (utils/fasesOrcamento.js).
 // Colunas novas só o admin move; o fluxo de sempre continua igual:
@@ -646,7 +647,7 @@ export function CardPedido({ pedido, abrirAoCarregar = false, onAtualizar, podeE
       {pedido.zen_pedido_id && !caixaZen && (
         <a href={linkErp('pedido', pedido.zen_pedido_id)} target="_blank" rel="noreferrer" title={`Abrir pedido no ${nomeErp()}`} onClick={parar}
           className="inline-flex items-center gap-1 mr-1 text-[10px] font-semibold text-green-400 bg-green-500/10 hover:bg-green-500/20 rounded px-1.5 py-0.5">
-          Pedido Zen #{pedido.zen_pedido_id} <ExternalLink size={10} />
+          Pedido {nomeErp()} #{pedido.zen_pedido_id} <ExternalLink size={10} />
         </a>
       )}
       {!pedido.zen_pedido_id && pedido.zen_cancelado_id && (
@@ -655,7 +656,7 @@ export function CardPedido({ pedido, abrirAoCarregar = false, onAtualizar, podeE
           Pedido Zen #{pedido.zen_cancelado_id} cancelado
         </span>
       )}
-      {pedido.zen_ordem_separacao_id && !caixaZen && (
+      {pedido.zen_ordem_separacao_id && !caixaZen && !emHomologacao() && (
         <a href={linkErp('ordem', pedido.zen_ordem_separacao_id)} target="_blank" rel="noreferrer" title={`Abrir ordem de separação no ${nomeErp()}`} onClick={parar}
           className="inline-flex items-center gap-1 mr-1 text-[10px] font-semibold text-amber-400 bg-amber-500/10 hover:bg-amber-500/20 rounded px-1.5 py-0.5">
           Ordem de separação #{pedido.zen_ordem_separacao_id} <ExternalLink size={10} />
