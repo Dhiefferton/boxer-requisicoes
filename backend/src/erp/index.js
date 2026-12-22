@@ -14,7 +14,7 @@ import * as zen from './zen.js';
 
 export class ErroErpHomologacao extends Error {
   constructor() {
-    super('Homologação: o ERP de teste (Sankhya) ainda não está ligado - o Zen fica bloqueado aqui.');
+    super('Homologação: esta ação ainda não foi ligada no Sankhya.');
     this.status = 409;
     this.homologacao = true;
   }

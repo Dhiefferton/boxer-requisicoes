@@ -22,7 +22,7 @@ if (!globalThis.__fetchTenant && typeof globalThis.fetch === 'function') {
   const original = globalThis.fetch;
   globalThis.fetch = (entrada, ...resto) => {
     if (emHomologacao() && ehZen(typeof entrada === 'string' ? entrada : entrada?.url)) {
-      return Promise.reject(new Error('ZenERP bloqueado na homologação (o ERP de teste é o Sankhya).'));
+      return Promise.reject(new Error('Homologação: esta ação ainda não foi ligada no Sankhya.'));
     }
     return original(entrada, ...resto);
   };
