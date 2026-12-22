@@ -221,7 +221,8 @@ export async function confirmarNotaSankhya(nunota) {
 
 /** Exclui notas/pedidos (só os criados pela integração, nos testes) */
 export function excluirNotasSankhya(nunotas) {
-  return sankhyaServico('mgecom', 'CACSP.excluirNotas', { notas: { nota: [].concat(nunotas).map(n => ({ $: String(n) })) } });
+  // O Sankhya espera NUNOTA como atributo de cada <nota> (em JSON: { NUNOTA: '123' })
+  return sankhyaServico('mgecom', 'CACSP.excluirNotas', { notas: { nota: [].concat(nunotas).map(n => ({ NUNOTA: String(n) })) } });
 }
 
 /** Inclui nota/pedido pelo serviço CACSP.incluirNota (não precisa de nota modelo).
