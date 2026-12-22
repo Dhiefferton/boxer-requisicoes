@@ -186,11 +186,26 @@ export async function sankhyaPost(caminho, corpo) {
 }
 
 /** Confirma a nota/pedido (Confirmada = Sim) */
-export function confirmarNotaSankhya(nunota) {
-  return sankhyaServico('mgecom', 'CACSP.confirmarNota', {
-    nota: { confirmacaoCentralNota: 'true', ehPedidoWeb: 'false', atualizaPrecoItemPedCompra: 'false',
-      ownerServiceCall: 'CentralNotas_CentralNotas_0', NUNOTA: { $: String(nunota) } },
-  });
+// 22/12/2026: a confirmação pode fazer perguntas à tela (ClientEvents, ex.: "br.com.utiliza.dtneg.servidor" —
+// usar a data do servidor quando o pedido é de outro dia). Pela API a pergunta vira erro "ClientEvents não
+// registrados nesta aplicação: X"; repete a chamada já respondendo esses eventos (até 4 vezes).
+export async function confirmarNotaSankhya(nunota) {
+  const eventos = new Set(['br.com.utiliza.dtneg.servidor']);
+  for (let tentativa = 0; tentativa < 4; tentativa++) {
+    try {
+      return await sankhyaServico('mgecom', 'CACSP.confirmarNota', {
+        nota: { confirmacaoCentralNota: 'true', ehPedidoWeb: 'false', atualizaPrecoItemPedCompra: 'false',
+          ownerServiceCall: 'CentralNotas_CentralNotas_0', NUNOTA: { $: String(nunota) } },
+        clientEventList: { clientEvent: [...eventos].map(e => ({ $: e })) },
+      });
+    } catch (e) {
+      const m = String(e.message).match(/ClientEvents n[ãa]o registrados nesta aplica[çc][ãa]o:\s*([\w.,\s]+)/i);
+      const novos = m ? m[1].split(/[,\s]+/).filter(x => /^[\w.]+$/.test(x) && x.includes('.')) : [];
+      if (!novos.length || novos.every(x => eventos.has(x))) throw e;
+      novos.forEach(x => eventos.add(x));
+    }
+  }
+  throw new Error('Sankhya: confirmação pediu respostas demais (ClientEvents)');
 }
 
 /** Exclui notas/pedidos (só os criados pela integração, nos testes) */
