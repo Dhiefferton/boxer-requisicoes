@@ -27,6 +27,7 @@ import { NomeTela } from '../../utils/nomesTelas';
 
 import { destinosDoPerfil } from '../../utils/perfilAtual';
 import { useAutoSalvar, StatusAutoSalvar } from '../../utils/autoSalvar';
+import { linkErp, nomeErp } from '../../lib/linksErp';
 const fmtData = (d) => (d ? new Date(d).toLocaleDateString('pt-BR') : '—');
 
 // Card trazido do Pipefy (pipe Garantia): campos guardados como vieram de lá (só consulta)
@@ -564,8 +565,8 @@ function CardAbertoCif({ p, cfg, cfgLoj, colunas, colLoj, botoes = {}, carregar,
               {linhaNS}
               <DadosPedido p={p} sempreProdutos />
               {p.zen_pedido_id && (
-                <a href={`https://boxer.zenerp.app.br/sale/sale?q=id==${p.zen_pedido_id}`} target="_blank" rel="noreferrer"
-                  className="inline-flex items-center gap-1 text-[11px] text-green-400 hover:underline">Pedido Zen #{p.zen_pedido_id} <ExternalLink size={10} /></a>
+                <a href={linkErp('pedido', p.zen_pedido_id)} target="_blank" rel="noreferrer"
+                  className="inline-flex items-center gap-1 text-[11px] text-green-400 hover:underline">Pedido {nomeErp()} #{p.zen_pedido_id} <ExternalLink size={10} /></a>
               )}
             </div>}
             {fasesLoj.length > 0 && <p className="text-[10px] uppercase tracking-wide text-[var(--c-suave)] pt-1">Lojinha Boxer</p>}

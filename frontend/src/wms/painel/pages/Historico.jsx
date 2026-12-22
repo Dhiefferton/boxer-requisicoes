@@ -3,6 +3,7 @@ import { useSearchParams } from '../rr.jsx';
 import { Search, RotateCw, Filter } from 'lucide-react';
 import { api } from '../api';
 import { useDefinirTitulo } from '../contexts/TituloPaginaContext.jsx';
+import { linkErp } from '../../../lib/linksErp';
 
 const TIPO_LABEL = {
     recebimento: 'Recebimento',
@@ -101,7 +102,6 @@ function formatarLocal(tipo, enderecoCodigo, areaNome, numeroPedido, numeroNota,
 }
 
 // Endereço do ZenERP (mesmo usado no Boxer Operações)
-const ZEN_APP_URL = 'https://boxer.zenerp.app.br';
 
 export default function Historico() {
     useDefinirTitulo('Histórico/Movimentações');
@@ -161,15 +161,15 @@ export default function Historico() {
         if (tipoLocal === 'pedido' && numeroPedido) {
             // numero_erp do pedido = id da ordem de separação (pickingOrder) no Zen
             return celulaLink(numeroPedido, `Ordem de separação ${numeroPedido}`, `Filtrar pela ordem de separação ${numeroPedido}`,
-                /^\d+$/.test(String(numeroPedido)) ? `${ZEN_APP_URL}/material/pickingOrder?q=id==${numeroPedido}` : null);
+                /^\d+$/.test(String(numeroPedido)) ? linkErp('ordem', numeroPedido) : null);
         }
         if (tipoLocal === 'nota_importacao' && numeroNota) {
             return celulaLink(numeroNota, `NF ${numeroNota}`, `Filtrar pela NF ${numeroNota}`,
-                notaErpId ? `${ZEN_APP_URL}/fiscal/incomingInvoice.html?q=id==${notaErpId}` : null);
+                notaErpId ? linkErp('notaEntrada', notaErpId) : null);
         }
         if (tipoLocal === 'nota_devolucao' && numeroNotaDevolucao) {
             return celulaLink(numeroNotaDevolucao, `Devolução ${numeroNotaDevolucao}`, `Filtrar pela devolução ${numeroNotaDevolucao}`,
-                notaDevolucaoErpId ? `${ZEN_APP_URL}/fiscal/incomingInvoice.html?q=id==${notaDevolucaoErpId}` : null);
+                notaDevolucaoErpId ? linkErp('notaEntrada', notaDevolucaoErpId) : null);
         }
         return formatarLocal(tipoLocal, enderecoCodigo, areaNome, numeroPedido, numeroNota, reservaId, numeroNotaDevolucao);
     }

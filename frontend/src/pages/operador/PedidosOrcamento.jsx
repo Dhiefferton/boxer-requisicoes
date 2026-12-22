@@ -23,13 +23,13 @@ import { FaixaFotosCard } from '../../components/operador/FotosOrcamento';
 import { COLUNAS_ORCAMENTO as COLUNAS, STATUS_SO_ADMIN, aplicarConfigOrcamento, CONFIG_ORCAMENTO } from '../../utils/fasesOrcamento';
 import ConfigOrcamento from '../../components/operador/ConfigOrcamento';
 import { NomeTela } from '../../utils/nomesTelas';
+import { linkErp, nomeErp } from '../../lib/linksErp';
 
 // Colunas: fases do Pipefy + Em Separação / Separado (utils/fasesOrcamento.js).
 // Colunas novas só o admin move; o fluxo de sempre continua igual:
 // Requisitar Peças -> Em Separação (cria no Zen). Concluído - Não Liberado (nota no Zen) segue o Pipefy.
 const PROXIMA = { solicitacao: 'separando' };
 
-const ZEN_APP_URL = 'https://boxer.zenerp.app.br';
 
 // ── Busca: junta os textos do pedido (cliente, CNPJ, nº, peças…) sem acento ──
 const semAcento = (t) => String(t ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -644,7 +644,7 @@ export function CardPedido({ pedido, abrirAoCarregar = false, onAtualizar, podeE
           className="inline-block mr-1 text-[10px] font-semibold text-amber-300 bg-amber-500/15 rounded px-1.5 py-0.5">No Pipefy: {faseDiferente}</span>
       )}
       {pedido.zen_pedido_id && !caixaZen && (
-        <a href={`${ZEN_APP_URL}/sale/sale?q=id==${pedido.zen_pedido_id}`} target="_blank" rel="noreferrer" title="Abrir pedido no Zen" onClick={parar}
+        <a href={linkErp('pedido', pedido.zen_pedido_id)} target="_blank" rel="noreferrer" title={`Abrir pedido no ${nomeErp()}`} onClick={parar}
           className="inline-flex items-center gap-1 mr-1 text-[10px] font-semibold text-green-400 bg-green-500/10 hover:bg-green-500/20 rounded px-1.5 py-0.5">
           Pedido Zen #{pedido.zen_pedido_id} <ExternalLink size={10} />
         </a>
@@ -656,13 +656,13 @@ export function CardPedido({ pedido, abrirAoCarregar = false, onAtualizar, podeE
         </span>
       )}
       {pedido.zen_ordem_separacao_id && !caixaZen && (
-        <a href={`${ZEN_APP_URL}/material/pickingOrder?q=id==${pedido.zen_ordem_separacao_id}`} target="_blank" rel="noreferrer" title="Abrir ordem de separação no Zen" onClick={parar}
+        <a href={linkErp('ordem', pedido.zen_ordem_separacao_id)} target="_blank" rel="noreferrer" title={`Abrir ordem de separação no ${nomeErp()}`} onClick={parar}
           className="inline-flex items-center gap-1 mr-1 text-[10px] font-semibold text-amber-400 bg-amber-500/10 hover:bg-amber-500/20 rounded px-1.5 py-0.5">
           Ordem de separação #{pedido.zen_ordem_separacao_id} <ExternalLink size={10} />
         </a>
       )}
       {pedido.zen_nota_id && !caixaZen && (
-        <a href={`${ZEN_APP_URL}/fiscal/outgoingInvoice.html?q=id==${pedido.zen_nota_id}`} target="_blank" rel="noreferrer" title="Abrir nota fiscal no Zen" onClick={parar}
+        <a href={linkErp('nota', pedido.zen_nota_id)} target="_blank" rel="noreferrer" title={`Abrir nota fiscal no ${nomeErp()}`} onClick={parar}
           className="inline-flex items-center gap-1 mr-1 text-[10px] font-semibold text-cyan-300 bg-cyan-500/10 hover:bg-cyan-500/20 rounded px-1.5 py-0.5">
           Nota fiscal #{pedido.zen_nota_id} <ExternalLink size={10} />
         </a>

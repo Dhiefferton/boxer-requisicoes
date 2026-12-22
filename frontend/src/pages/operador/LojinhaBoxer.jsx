@@ -25,6 +25,7 @@ import ArquivosNota from '../../components/operador/ArquivosNota';
 
 import { destinosDoPerfil } from '../../utils/perfilAtual';
 import { useAutoSalvar, StatusAutoSalvar } from '../../utils/autoSalvar';
+import { linkErp, nomeErp } from '../../lib/linksErp';
 const hojeISO = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
 const soDigitos = (v) => String(v || '').replace(/\D/g, '');
 
@@ -45,10 +46,9 @@ function numBR(v) {
   if (!t) return NaN;
   return Number(t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t);
 }
-const ZEN_APP_URL = 'https://boxer.zenerp.app.br';
-const linkZenPedido = (id) => `${ZEN_APP_URL}/sale/sale?q=id==${id}`;
-const linkZenOrdem = (id) => `${ZEN_APP_URL}/material/pickingOrder?q=id==${id}`;
-const linkZenNota = (id) => `${ZEN_APP_URL}/fiscal/outgoingInvoice?q=id==${id}`;
+const linkZenPedido = (id) => linkErp('pedido', id);
+const linkZenOrdem = (id) => linkErp('ordem', id);
+const linkZenNota = (id) => linkErp('nota', id);
 // Colunas (mesmo visual da tela de Orçamentos). Sem o Pipefy: criado o pedido no Zen
 // (ordem de separação), vai sozinho para Em Separação; termina a separação no Zen,
 // vai para Em Conferência. Daí em diante o pedido é movido na tela.
@@ -323,10 +323,10 @@ function StatusZen({ p, carregar }) {
   if (p.zen_ordem_separacao_id) return (
     <div className="text-[11px] px-2 py-1 rounded-lg bg-green-500/10 text-green-400">
       <Check size={11} className="inline -mt-0.5" /> Zen:{' '}
-      <a href={linkZenPedido(p.zen_pedido_id)} target="_blank" rel="noreferrer" title="Abrir pedido no Zen" className="hover:underline">
+      <a href={linkZenPedido(p.zen_pedido_id)} target="_blank" rel="noreferrer" title={`Abrir pedido no ${nomeErp()}`} className="hover:underline">
         pedido <b>{p.zen_pedido_id}</b> <ExternalLink size={10} className="inline -mt-0.5" /></a>
       {' · '}
-      <a href={linkZenOrdem(p.zen_ordem_separacao_id)} target="_blank" rel="noreferrer" title="Abrir ordem de separação no Zen" className="hover:underline">
+      <a href={linkZenOrdem(p.zen_ordem_separacao_id)} target="_blank" rel="noreferrer" title={`Abrir ordem de separação no ${nomeErp()}`} className="hover:underline">
         ordem de separação <b>{p.zen_ordem_separacao_id}</b> <ExternalLink size={10} className="inline -mt-0.5" /></a>
       {p.zen_cfop ? ` · CFOP ${p.zen_cfop}` : ''}
     </div>
@@ -361,7 +361,7 @@ export function InfoLiberacao({ p, itens, baseNF = null }) {
         <div className="min-w-0">
           <p className="text-[10px] uppercase tracking-wide text-[var(--c-suave)]">Pedido de venda</p>
           {p.zen_pedido_id
-            ? <a href={linkZenPedido(p.zen_pedido_id)} target="_blank" rel="noreferrer" title="Abrir pedido de venda no Zen"
+            ? <a href={linkZenPedido(p.zen_pedido_id)} target="_blank" rel="noreferrer" title={`Abrir pedido de venda no ${nomeErp()}`}
                 className="inline-flex items-center gap-1 font-mono font-bold text-base text-[var(--c-texto)] hover:text-[var(--c-destaque)]">
                 {p.zen_venda_numero || p.zen_pedido_id} <ExternalLink size={13} />
               </a>
@@ -369,7 +369,7 @@ export function InfoLiberacao({ p, itens, baseNF = null }) {
         </div>
         <div className="min-w-0">
           <p className="text-[10px] uppercase tracking-wide text-[var(--c-suave)]">Ordem de separação</p>
-          <a href={linkZenOrdem(p.zen_ordem_separacao_id)} target="_blank" rel="noreferrer" title="Abrir ordem de separação no Zen"
+          <a href={linkZenOrdem(p.zen_ordem_separacao_id)} target="_blank" rel="noreferrer" title={`Abrir ordem de separação no ${nomeErp()}`}
             className="inline-flex items-center gap-1 font-mono font-bold text-base text-[var(--c-texto)] hover:text-[var(--c-destaque)]">
             {p.zen_ordem_separacao_id} <ExternalLink size={13} />
           </a>
@@ -377,12 +377,12 @@ export function InfoLiberacao({ p, itens, baseNF = null }) {
         <div className="min-w-0">
           <p className="text-[10px] uppercase tracking-wide text-[var(--c-suave)]">Nota fiscal</p>
           {p.zen_nf_numero
-            ? <a href={linkZenNota(p.zen_nf_id)} target="_blank" rel="noreferrer" title="Abrir nota fiscal no Zen"
+            ? <a href={linkZenNota(p.zen_nf_id)} target="_blank" rel="noreferrer" title={`Abrir nota fiscal no ${nomeErp()}`}
                 className="inline-flex items-center gap-1 font-mono font-bold text-base text-[var(--c-texto)] hover:text-[var(--c-destaque)]">
                 {p.zen_nf_numero} <ExternalLink size={13} />
               </a>
             : p.zen_nf_id
-              ? <a href={linkZenNota(p.zen_nf_id)} target="_blank" rel="noreferrer" title="Abrir nota fiscal no Zen (em preparação)"
+              ? <a href={linkZenNota(p.zen_nf_id)} target="_blank" rel="noreferrer" title={`Abrir nota fiscal no ${nomeErp()} (em preparação)`}
                   className="inline-flex items-center gap-1 font-mono font-bold text-base text-[var(--c-texto)] hover:text-[var(--c-destaque)]">
                   {p.zen_nf_id} <ExternalLink size={13} />
                 </a>
