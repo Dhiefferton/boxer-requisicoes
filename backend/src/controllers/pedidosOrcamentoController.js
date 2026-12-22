@@ -17,6 +17,7 @@ import {
   criarPedidoVendaZen, consultarOrdemSeparacao, finalizarRomaneioZen, ordemAtualDaVenda,
   retirarPecasRecusadasZen, alterarPrazoPedidoZen, aplicarDescontoPedidoZen, converterSemCustoZen, finalizarSeparacaoPeloPedidoZen, separarCodigos, excluirPedidoVendaZen, atualizarItensPedidoZen, buscarClienteZen, documentosZen,
 } from '../integrations/zenPedidoVenda.js';
+import { emHomologacao } from '../config/tenant.js';
 import { lerConfigOrcamento, idCampoConfig } from './configOrcamentoController.js';
 import { avisarProntoRetirada } from './avisoRetirada.js';
 import { liberarFaturamentoOrcamento, avisarFaturamentoOrcamento, ehLiberacaoFaturamentoOrc } from './faturamentoOrcamento.js';
@@ -284,7 +285,9 @@ async function enviarParaSeparacaoAuto(id, usuario) {
     // Card que já tinha pedido no Zen e voltou para Requisitar Peças (ex.: revertido para
     // incluir peça): reverte o pedido no Zen, acerta as peças com as do card e gera nova
     // ordem de separação. Sem diferença nas peças, segue com o pedido como está.
-    if (pedido.zen_pedido_id) {
+    // 22/12/2026: na homologação (Sankhya) não há pedido do Zen para reverter — vai direto para criarPedidoVendaZen,
+    // que cria/confirma no Sankhya (e não duplica: usa o sankhya_nunota do card).
+    if (pedido.zen_pedido_id && !emHomologacao()) {
       let r = null;
       try { r = await atualizarItensPedidoZen(pedido); }
       catch (err) { if (!/404/.test(err.message)) throw err; }
