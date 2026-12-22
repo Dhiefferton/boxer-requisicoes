@@ -1,18 +1,18 @@
 // ============================================================
 // lib/linksErp.js — links para abrir pedido, ordem e nota no ERP (22/12/2026)
 // ============================================================
-// Produção: ZenERP (como sempre). Homologação: Sankhya — abre o Portal de Vendas (pedido e nota de saída) com o filtro
-// "Número único" (NUNOTA) já preenchido; nota de entrada abre direto na Central de Compras.
-// Formato: /mge/system.jsp#app/<base64 do recurso>/<base64 de {"NUNOTA":n}>
+// Produção: ZenERP (como sempre). Homologação: Sankhya — pedido e nota de saída abrem no Portal de Vendas e nota
+// de entrada no Portal de Compras, já filtrados pela nota (sem precisar clicar em "Aplicar"): o portal aceita
+// {"MULTNOTAS":{"TIPMOV":..,"NOTAS":[NUNOTA]}} e já pesquisa. Formato: /mge/system.jsp#app/<base64 do recurso>/<base64 do filtro>
 // ============================================================
 import { emHomologacao } from './ambiente';
 
 const ZEN = 'https://boxer.zenerp.app.br';
 const SANKHYA = 'https://boxersoldas.sankhyacloud.com.br/mge/system.jsp#app/';
 const PORTAL_VENDAS = 'br.com.sankhya.mgecom.mov.selecaodedocumento';
-// Nota de entrada: a Central de Notas abre direto na nota (vira "Central de Compras"); o Portal de Compras só
-// preenchia o filtro e pedia "Aplicar"
-const CENTRAL_NOTAS = 'br.com.sankhya.com.mov.CentralNotas';
+const PORTAL_COMPRAS = 'br.com.sankhya.mgecom.mov.PortalCompras';
+// Tipo de movimento do Sankhya por tipo de link: P = pedido de venda, V = nota de venda, C = nota de compra
+const TIPMOV = { pedido: 'P', ordem: 'P', nota: 'V', notaEntrada: 'C' };
 // O WMS guarda nota de entrada do Sankhya como 9.000.000.000 + NUNOTA (para não misturar com ids do Zen)
 const nunotaDe = (id) => { const n = Number(id); return n > 9000000000 ? n - 9000000000 : n; };
 
@@ -29,8 +29,9 @@ export const nomeErp = () => (emHomologacao() ? 'Sankhya' : 'Zen');
 export function linkErp(tipo, id) {
   if (id == null || id === '') return null;
   if (emHomologacao()) {
-    const portal = tipo === 'notaEntrada' ? CENTRAL_NOTAS : PORTAL_VENDAS;
-    return `${SANKHYA}${btoa(portal)}/${btoa(JSON.stringify({ NUNOTA: nunotaDe(id) }))}`;
+    const portal = tipo === 'notaEntrada' ? PORTAL_COMPRAS : PORTAL_VENDAS;
+    const filtro = { MULTNOTAS: { TIPMOV: TIPMOV[tipo] || 'P', NOTAS: [nunotaDe(id)] } };
+    return `${SANKHYA}${btoa(portal)}/${btoa(JSON.stringify(filtro))}`;
   }
   return (CAMINHO_ZEN[tipo] || CAMINHO_ZEN.pedido)(id);
 }
